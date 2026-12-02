@@ -115,6 +115,8 @@ Storage:      2× 1 TB M.2 NVMe, ZFS mirror   Proxmox
 Network:      the onboard 2.5GbE port
 ```
 
+With no GPU the machine could not show a picture at all. [A Screen For A Machine With No GPU](/pages/hardware/builds/x570-console-card) is how the PAUL card ended up in it.
+
 It runs the lab's front door, which is the reverse proxy and one of the two Tailscale routers. It also runs the home hub, the agents, the apps VM and the backup NAS. None of those need a GPU.
 
 The x4 slot that held the second 3090 is a large part of why the cards left. Everything on this page about that slot is still true of the board.
@@ -122,6 +124,7 @@ The x4 slot that held the second 3090 is a large part of why the cards left. Eve
 ## Related Pages
 
 - [Supermicro H12SSL-i · EPYC 7F72 · Dual RTX 3090](/pages/hardware/builds/epyc-7f72-rtx3090) — where the two cards are now.
+- [A Screen For A Machine With No GPU](/pages/hardware/builds/x570-console-card) — how this machine got a console back after the cards left.
 - [GPU AI Overview](/pages/gpu-ai)
 - [Common Misconceptions](/pages/hardware/pcie/misconceptions) — why GPU #2 at x4 is not as bad as it sounds
 - [PCIe Devices](/pages/hardware/pcie/devices) — the x8 vs x16 GPU performance numbers
