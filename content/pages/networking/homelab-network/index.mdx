@@ -2,6 +2,7 @@
 title: "Homelab Network Architecture"
 description: "How a Proxmox homelab is wired together: Linux bridges, VLANs, container and VM networking, and common troubleshooting."
 publishedAt: "2024-07-24"
+updatedAt: "2026-12-02"
 order: 2
 status: published
 ---
@@ -12,7 +13,7 @@ This section covers how a Proxmox-based homelab is structured from physical layo
 
 ## In This Section
 
-- [Enterprise Network Segmentation & Migration](/pages/networking/homelab-network/enterprise-segmentation-migration) - transitioning to a Collapsed Core topology and zero-trust VLAN segmentation.
+- [Enterprise Network Segmentation & Migration](/pages/networking/homelab-network/enterprise-segmentation-migration) - the segmentation plan as I first drew it. The network as built is in [Networking Basics](/pages/networking/basics).
 - [Infrastructure as Code: Network Primer](/pages/networking/homelab-network/iac-ansible-network-primer) - automating the network configuration securely using Ansible.
 - [Linux Bridges in Proxmox](/pages/networking/homelab-network/linux-bridges-proxmox) - physical layout, network zones, traffic flow, `vmbr0`, and where VLANs fit.
 - [Container vs VM Networking](/pages/networking/homelab-network/container-vm-networking) - how LXC and KVM attach to the network and what differences actually matter.

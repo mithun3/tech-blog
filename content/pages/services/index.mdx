@@ -2,7 +2,7 @@
 title: "Self-Hosted Services"
 description: "Service guides that live on top of the Proxmox host: NAS, Kubernetes, search, and the small infrastructure containers around them."
 publishedAt: "2024-12-05"
-updatedAt: "2026-11-21"
+updatedAt: "2026-12-02"
 order: 6
 status: published
 ---
@@ -22,12 +22,12 @@ If the workload is common and the immediate question is just "what is the fastes
 
 ## In This Section
 
-- [Proxmox Helper Scripts](/pages/services/proxmox-helper-scripts) - the first stop for community-scripts.org when you want the quickest sane Proxmox path before following a workload-specific runbook.
+- [Proxmox Helper Scripts](/pages/services/proxmox-helper-scripts) - community-scripts.org, which I leaned on when every guest was built by hand.
 - [Package Cache On A Raspberry Pi](/pages/services/package-cache-on-a-pi) - the package cache as it runs now: apt-cacher-ng on a small board, behind the Squid allowlist every isolated network goes out through.
 - [Apt-Cacher-NG LXC On Proxmox](/pages/services/apt-cacher-ng-lxc) - the container version, as I first built it: one small LXC that caches repeated Debian package downloads.
-- [TrueNAS SCALE On Proxmox](/pages/services/truenas-scale) - the path for moving a host-side `naspool` into a managed NAS VM with SMB, NFS, alerting, and a mirror-plus-spare layout.
-- [Kubernetes On Proxmox With k3s](/pages/services/kubernetes) - the path when a single Docker-style guest stops being enough and the lab actually wants a small Kubernetes cluster with storage, ingress, and LAN-facing service IPs.
-- [SearXNG LXC On Proxmox](/pages/services/searxng-lxc) - the local metasearch backend for OpenClaw research and other retrieval-heavy workflows that should stop depending on public instances.
+- [TrueNAS SCALE On Proxmox](/pages/services/truenas-scale) - the NAS VM as I first planned it, for moving a host-side `naspool` into a managed NAS with SMB, NFS and alerting. The layout has changed since.
+- [Kubernetes On Proxmox With k3s](/pages/services/kubernetes) - a small k3s cluster on Proxmox VMs, with storage, ingress and LAN-facing service IPs. The lab runs none today.
+- [SearXNG LXC On Proxmox](/pages/services/searxng-lxc) - a local metasearch container, as I first built it for OpenClaw.
 
 ## NAS And Shared Storage
 
@@ -35,10 +35,12 @@ This is the other workload shape that eventually stops feeling optional.
 
 At first it looks like a storage detail. In practice it becomes the point where Proxmox guests, backup jobs, Time Machine, media storage, and shared model directories either stay loosely coordinated or finally get a dedicated home.
 
+These pages are the NAS as I first planned it. How the family's data is stored today is on [Family Data Gets Three Copies](/pages/homelab-architecture/decisions/family-data).
+
 If the host is still using a direct `naspool`, start with [Storage And ZFS](/pages/proxmox/operations/storage-and-zfs). If the plan is to move that role into a managed NAS VM without buying separate hardware first, use this cluster:
 
 - [TrueNAS SCALE On Proxmox](/pages/services/truenas-scale) - the overview for when the host-side pool should become a managed NAS tier.
-- [TrueNAS VM Build And Pool Design](/pages/services/truenas-scale/vm-build-and-pool-design) - resource reallocation, VM creation, passthrough, and the mirror-plus-spare pool layout.
+- [TrueNAS VM Build And Pool Design](/pages/services/truenas-scale/vm-build-and-pool-design) - resource reallocation, VM creation, passthrough, and the first pool layout.
 - [TrueNAS Shares And Proxmox Integration](/pages/services/truenas-scale/shares-and-proxmox-integration) - NFS, SMB, Proxmox storage integration, shared model mounts, and boot ordering.
 - [TrueNAS Protection, Verification, And Failure Handling](/pages/services/truenas-scale/protection-verification-and-failure-handling) - snapshots, SMART checks, UPS integration, hot-spare behavior, and recovery drills.
 
@@ -58,6 +60,8 @@ If the plan is to keep Proxmox as the infrastructure layer and run orchestration
 Several workload pages eventually hit the same question: how should this service actually leave the house?
 
 That decision is now grouped under [Networking](/pages/networking) so Open WebUI, Pi-hole, Grafana, Prometheus, and the rest do not each grow their own slightly different HTTPS explanation.
+
+My own answer changed. Nothing leaves the house now: remote access is on [Tailscale, And No Open Ports](/pages/homelab-architecture/decisions/remote-access), and the pages below are the earlier ways.
 
 - [Secure Service Exposure On Proxmox](/pages/networking/service-exposure) - the decision hub for tunnels, reverse proxies, and certificate strategy.
 - [Cloudflare Tunnel On Proxmox](/pages/networking/service-exposure/cloudflare-tunnel) - the outbound-only path when you want remote access without opening inbound ports.

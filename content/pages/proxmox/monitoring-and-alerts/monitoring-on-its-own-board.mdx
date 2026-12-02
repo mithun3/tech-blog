@@ -2,6 +2,7 @@
 title: "Monitoring On Its Own Board"
 description: "Prometheus, Grafana and Alertmanager on a Rock 5B: pinned images, dashboards and alert rules as files, and alerts that reach my phone through the proxy."
 publishedAt: "2026-11-21"
+updatedAt: "2026-12-02"
 order: 1
 status: published
 ---
@@ -10,7 +11,7 @@ status: published
 
 My first monitoring stack lived in a container on the Proxmox host it was watching. [Prometheus And Grafana Stack On Proxmox](/pages/proxmox/monitoring-and-alerts/prometheus-grafana-stack) builds it.
 
-It worked. It also had a blind spot exactly the size of the host.
+It worked. It also had a blind spot exactly the size of the host. If the host went down, the thing that was supposed to tell me went down with it.
 
 Now the stack runs on a small board that shares nothing with either Proxmox node. Why it moved is on [Alerts That Still Arrive When The Lab Is Down](/pages/homelab-architecture/decisions/alerts). This page is how it is put together.
 
@@ -18,12 +19,18 @@ Now the stack runs on a small board that shares nothing with either Proxmox node
 
 ## The Board
 
-- A Radxa Rock 5B, running Armbian: Debian 13 with the vendor 6.1 kernel.
-- The whole system lives on its 1 TB NVMe. The bootloader sits in the board's own SPI flash.
-- The microSD card is not in the slot. It is a rescue card, kept out of the board.
-- It has a VLAN to itself, MONITOR (VLAN 50), at `10.0.50.10`. That VLAN has no internet.
+| Item | Value |
+|---|---|
+| Hardware | Radxa Rock 5B |
+| System | Armbian: Debian 13 with the vendor 6.1 kernel |
+| Disk | the whole system on a 1 TB NVMe |
+| Bootloader | in the board's own SPI flash |
+| microSD | not in the slot; kept as a rescue card |
+| Network | MONITOR (VLAN 50), at `10.0.50.10`, with no internet |
 
-The SD card stays out on purpose. With the system on the card, Docker, apt and the logs write to it all day, and every boot depends on it. With the card out, the only thing in the boot path is the NVMe, and the card cannot wear out while it waits.
+The SD card stays out on purpose.
+
+I looked at three ways to lay this board out. With the system on the card, Docker, apt and the logs write to it all day, and every boot depends on it. With only `/boot` on the card, there are fewer writes, but a corrupt card still means no boot. With the card out, the only thing in the boot path is the NVMe, and the card cannot wear out while it waits in a drawer.
 
 ## The Stack
 
@@ -36,39 +43,41 @@ Four containers in Docker Compose. An Ansible role writes the compose file and e
 | Alertmanager | `prom/alertmanager` | `v0.34.2` |
 | Blackbox exporter | `prom/blackbox-exporter` | `v0.29.1` |
 
-Never `latest`. I bump the tags by hand, about once a quarter, and run the playbook again. The old images stay on the board, so going back to the previous tag needs no download.
+I never use `latest`. I bump the tags by hand, about once a quarter, and run the playbook again. The old images stay on the board, so going back to the previous tag needs no download.
 
-Every container uses host networking, and every listener is bound to one address, never `0.0.0.0`. Alertmanager and the blackbox exporter listen on the board's loopback only, because nothing else needs them.
+Every container uses host networking, and every listener is bound to one address, never `0.0.0.0`. Alertmanager and the blackbox exporter listen on the board's loopback only, because nothing else needs to reach them.
 
 Prometheus scrapes every 15 seconds and keeps 90 days.
 
 ## What It Watches
 
-- **Every Debian host**, both Proxmox nodes included, through the node exporter. That is the plain Debian package `prometheus-node-exporter`, not a container, so it is updated with everything else on the host.
-- **The GPUs and the model server**, through two exporters inside the container that runs the models. Not on the host.
-- **The front door.** An HTTPS probe for every service address, through the reverse proxy. The same probe reads each certificate's expiry date.
-- **DNS.** Both Pi-holes, and the address they share, must answer with the right record.
-- **The internet**, through the proxy, every two minutes. That is the path the alerts take, so when it fails I also know the pushes cannot leave.
+| What | How |
+|---|---|
+| Every Debian host, both Proxmox nodes included | the node exporter, as the plain Debian package `prometheus-node-exporter`. It is not a container, so it is updated with everything else on the host |
+| The GPUs and the model server | two exporters inside the container that runs the models, not on the host |
+| The front door | an HTTPS probe for every service address, through the reverse proxy. The same probe reads each certificate's expiry date |
+| DNS | both Pi-holes, and the address they share, must answer with the right record |
+| The internet | a probe through the proxy, every two minutes. That is the path the alerts take, so when it fails I also know the pushes cannot leave |
 
-The list of hosts is not typed anywhere. Prometheus's scrape jobs are generated from the Ansible inventory, so a new host is watched from the next run of the monitoring playbook.
+I do not type the list of hosts anywhere. The scrape jobs are generated from the Ansible inventory, so a new host is watched from the next run of the monitoring playbook.
 
 ## Dashboards Are Files
 
-Grafana gets its data source and its dashboards from files.[^provisioning] Nothing is clicked into place, and the dashboards are read-only in the UI. To change one, I change its JSON in the repository and run the playbook.
+Grafana gets its data source and its dashboards from files.[^provisioning] I click nothing into place, and the dashboards are read-only in the UI. To change one, I change its JSON in the repository and run the playbook.
 
 Import by ID cannot work here anyway, because Grafana has no internet. When I want a community dashboard, I download its JSON on my Mac, point it at the lab's data source, and add the file.
 
 The set is small:
 
-- **Lab status**, my own, and Grafana's home page. One tile per system, coloured by the same alert rules that push to my phone, so the page and the pushes cannot disagree.
-- **Node Exporter Full** (1860)
-- **Prometheus Blackbox Exporter** (7587)
-- **Nvidia GPU Metrics** (14574)
-- **AI farm activity**, my own.
+- Lab status, my own, and Grafana's home page. It has one tile per system, coloured by the same alert rules that push to my phone, so the page and the pushes cannot disagree.
+- Node Exporter Full (1860)
+- Prometheus Blackbox Exporter (7587)
+- Nvidia GPU Metrics (14574)
+- AI farm activity, my own.
 
 ## Alert Rules Are Files Too
 
-The alerts are Prometheus rules, not Grafana alerts. Grafana is a viewer here: no alert rules, no contact points, and its mail is switched off. One alert path is enough.
+The alerts are Prometheus rules, not Grafana alerts. Grafana is only a viewer here. It has no alert rules and no contact points, and its mail is switched off. I wanted one alert path, not two to keep in step.
 
 There are sixteen rules. A few of them:
 
@@ -81,7 +90,7 @@ There are sixteen rules. A few of them:
 | `CertExpiringSoon` | a certificate behind the front door has under 14 days left |
 | `HostRebooted` | a host booted less than 10 minutes ago |
 
-The rules have unit tests. Before the playbook replaces the live rules, it runs `promtool test rules` with the pinned Prometheus image.[^promtool] A failing test stops the run. So does a rules file or an Alertmanager config that does not parse. The broken file never reaches the running stack.
+The rules have unit tests. Before the playbook replaces the live rules, it runs `promtool test rules` with the pinned Prometheus image.[^promtool] A failing test stops the run. So does a rules file or an Alertmanager config that does not parse. Either way, the broken file never reaches the running stack.
 
 ## How An Alert Reaches My Phone
 
@@ -96,24 +105,49 @@ The monitoring VLAN has no internet, so Alertmanager posts through the proxy boa
         proxy_url: 'http://10.0.40.19:3128'
 ```
 
-- **ntfy formats the alert itself.** Its built-in `alertmanager` template turns Alertmanager's message into something readable, so there is no bridge in between.[^ntfy]
-- **Priority follows severity.** Critical alerts go out as urgent (5), warnings as default (3), and a reboot as low (2).[^ntfy]
-- **One push, not twelve.** Every HTTPS probe goes through the reverse proxy, so when the proxy itself is down, every probe fails with it. One inhibit rule holds those back while the proxy's own alert fires.[^inhibit]
+There is no bridge between the two. ntfy has a built-in `alertmanager` template that turns Alertmanager's message into something readable.[^ntfy]
 
-  ```yaml
-  inhibit_rules:
-    - source_matchers: ['alertname="TargetDown"', 'host="caddy"']
-      target_matchers: ['alertname="ProbeFailed"', 'job="blackbox-https"']
-  ```
+The priority in that address follows the severity. Critical alerts go out as urgent (5), warnings as default (3), and a reboot as low (2).[^ntfy] An alert that stays unresolved comes back every four hours, and I get the resolved message too.
 
-- **Unresolved alerts come back every four hours**, and I get the resolved message too.
+One rule stops a flood. Every HTTPS probe goes through the reverse proxy, so when the proxy itself is down, every probe fails with it. An inhibit rule holds those back while the proxy's own alert fires, and I get one push, not twelve.[^inhibit]
 
-One alert never reaches the phone. It is always firing, and it goes to Healthchecks.io every few minutes instead. If it stops arriving, Healthchecks emails me. That is how a dead board, a dead proxy or a power cut still reaches me, and it is told properly on [Alerts That Still Arrive When The Lab Is Down](/pages/homelab-architecture/decisions/alerts).
+```yaml
+inhibit_rules:
+  - source_matchers: ['alertname="TargetDown"', 'host="caddy"']
+    target_matchers: ['alertname="ProbeFailed"', 'job="blackbox-https"']
+```
+
+One alert never reaches the phone at all. It is always firing, and it goes to Healthchecks.io every few minutes. If it stops arriving, Healthchecks emails me. That is how a dead board, a dead proxy or a power cut still reaches me, and the full story is on [Alerts That Still Arrive When The Lab Is Down](/pages/homelab-architecture/decisions/alerts).
+
+## Checking The Whole Path
+
+A rule that has never fired proves nothing about the phone, so I test the path from the far end. On the board, this adds a fake critical alert:
+
+```bash
+docker exec alertmanager amtool alert add PhoneTest severity=critical instance=test \
+  --alertmanager.url=http://127.0.0.1:9093
+```
+
+The phone should get an urgent push within a minute, and a resolved one about five minutes later. If it does, Alertmanager, the proxy, ntfy and the phone all work.
+
+## Before A Grafana Upgrade
+
+When I went from Grafana 11.3 to 12.4, the database migration only went one way. So before a new Grafana version starts on the old data, I keep a copy of it:
+
+```bash
+cd /opt/monitoring
+docker compose stop grafana
+tar -czf ~/grafana-backup.tgz -C /data grafana
+docker compose start grafana
+```
+
+It is about 2 MB. I copy it off the board before the playbook runs with the new tag.
 
 ## What It Costs Me
 
-- Alerts leave through the proxy board. If that board is down, the pushes wait, and the silence check is what tells me.
-- Away from home, the dashboards come through the reverse proxy on one of the nodes. With that node down, the pushes still arrive, but the page does not.
+Alerts leave through the proxy board. If that board is down, the pushes wait, and the Healthchecks email is what tells me.
+
+Away from home, the dashboards come through the reverse proxy on one of the nodes. With that node down, the pushes still arrive, but the page does not.
 
 The monitor no longer goes down with the thing it monitors. That was the whole job.
 

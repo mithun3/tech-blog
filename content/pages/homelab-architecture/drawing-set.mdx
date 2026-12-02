@@ -2,6 +2,7 @@
 title: "Homelab Drawing Set"
 description: "One person's homelab drawn from its own repo: cables and ports, VLANs and guests, and how requests, data and support flow."
 publishedAt: "2026-11-20"
+updatedAt: "2026-12-02"
 order: 1
 status: published
 ---
@@ -38,7 +39,7 @@ Every device and guest lives in one of ten VLANs, each a /24 with the RB5009 as 
 
 ## The way out for isolated VLANs
 
-Out-of-band, compute, SBC and storage, and the monitoring board, have no direct route to the internet. Their updates go through the infra-proxy: Squid with an allowlist of domains, and apt-cacher-ng so each package is downloaded once. The proxy itself reaches the internet on 80 and 443 only. A compromised host in those VLANs cannot reach anywhere it likes, and what the lab may fetch is one short list I can read.
+Out-of-band, storage and the monitoring board have no direct route to the internet. The small boards have almost none: time for all of them, DNS for the Pi-holes, and the web for the proxy alone. The compute VLAN can reach the internet directly, and still takes its packages from the cache. The updates go through the infra-proxy: Squid with an allowlist of domains, and apt-cacher-ng so each package is downloaded once. The proxy itself reaches the internet on 80 and 443 only. A compromised host in the isolated VLANs cannot reach anywhere it likes, and what the lab may fetch is one short list I can read.
 
 <LabSheet sheet="services" focus="chain-egress" caption="The egress chain on sheet 3." />
 

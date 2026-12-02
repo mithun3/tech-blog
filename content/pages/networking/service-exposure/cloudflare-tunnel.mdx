@@ -145,11 +145,11 @@ cloudflared tunnel create homelab
 # Tunnel credentials written to /root/.cloudflared/abc123-def456-ghi789.json
 # Created tunnel homelab with id abc123-def456-ghi789
 
-# Tunnel credentials written to /root/.cloudflared/74dc96b1-b5b5-4521-aaf6-3b99f9816e2f.json.
+# Tunnel credentials written to /root/.cloudflared/<TUNNEL-UUID>.json.
 # cloudflared chose this file based on where your origin certificate was found.
 # Keep this file secret. To revoke these credentials, delete the tunnel.
 
-# Created tunnel proxmox-ve with id 74dc96b1-b5b5-4521-aaf6-3b99f9816e2f
+# Created tunnel proxmox-ve with id <TUNNEL-UUID>
 ```
 
 ## Create The Live Config File
@@ -169,42 +169,42 @@ Use the validated template below and adjust only the hostnames, IPs, and credent
 # File: /etc/cloudflared/config.yml
 
 tunnel: proxmox-ve
-credentials-file: /root/.cloudflared/74dc96b1-b5b5-4521-aaf6-3b99f9816e2f.json
+credentials-file: /root/.cloudflared/<TUNNEL-UUID>.json
 
 # Log level: trace, debug, info, warn, error
 log: debug
 
 ingress:
   # OpenWebUI (AI chat interface)
-  - hostname: openwebui.sysya.org
+  - hostname: openwebui.example.com
     service: http://192.168.50.30:42
     originRequest:
       connectTimeout: 30s
 
   # llama.cpp (LLM inference server)
-  - hostname: llamacpp.sysya.org
+  - hostname: llamacpp.example.com
     service: https://192.168.50.45:8012
     originRequest:
       connectTimeout: 30s
 
   # Pi-hole-1 admin
-  - hostname: pihole1.sysya.org
+  - hostname: pihole1.example.com
     service: https://192.168.50.10:31415
     originRequest:
       noTLSVerify: true
-      httpHostHeader: pihole1.sysya.org
+      httpHostHeader: pihole1.example.com
       connectTimeout: 30s
 
   # Pi-hole-2 admin
-  - hostname: pihole2.sysya.org
+  - hostname: pihole2.example.com
     service: https://192.168.50.11:31415
     originRequest:
       noTLSVerify: true
-      httpHostHeader: pihole2.sysya.org
+      httpHostHeader: pihole2.example.com
       connectTimeout: 30s
 
   # Proxmox Web UI (note: self-signed cert)
-  - hostname: proxmox.sysya.org
+  - hostname: proxmox.example.com
     service: https://192.168.50.20:8006
     originRequest:
       noTLSVerify: true  # Proxmox uses self-signed cert
@@ -212,14 +212,14 @@ ingress:
 
   # Grafana (monitoring dashboards) - requires Cloudflare Access (see Scenario E)
   # Grafana has its own login, but Cloudflare Access adds a second auth layer
-  - hostname: grafana.sysya.org
+  - hostname: grafana.example.com
     service: http://192.168.50.80:3000
     originRequest:
       connectTimeout: 30s
 
   # Prometheus - MUST use Cloudflare Access (no built-in authentication)
   # WARNING: exposes raw system metrics (CPU, GPU, disk, memory). Never leave unauthenticated.
-  - hostname: prometheus.sysya.org
+  - hostname: prometheus.example.com
     service: http://192.168.50.80:9090
     originRequest:
       connectTimeout: 30s
@@ -378,7 +378,7 @@ If you see `522` errors, check whether the hostname resolves to an A record inst
 dig openwebui.yourdomain.com
 
 # BAD - A record pointing to IP (causes 522):
-# openwebui.yourdomain.com.  300  IN  A  103.224.53.156
+# openwebui.yourdomain.com.  300  IN  A  203.0.113.10
 
 # GOOD - CNAME pointing to tunnel:
 # openwebui.yourdomain.com.  300  IN  CNAME  abc123.cfargotunnel.com.

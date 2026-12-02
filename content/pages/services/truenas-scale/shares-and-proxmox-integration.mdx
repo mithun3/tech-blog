@@ -2,12 +2,18 @@
 title: "TrueNAS Shares And Proxmox Integration"
 description: "Publish NFS and SMB shares from the TrueNAS VM, mount them back into Proxmox cleanly, and move shared model storage and backup jobs onto the new NAS tier."
 publishedAt: "2024-12-21"
-updatedAt: "2025-01-31"
+updatedAt: "2026-12-02"
 order: 2
-status: published
+status: archived
 ---
 
 # TrueNAS Shares And Proxmox Integration
+
+<Callout type="warning">
+
+This is the TrueNAS setup as I first planned it. The NAS is laid out differently now: one three-way mirror, on disks behind a controller that is passed through whole, and nothing mounted on the Proxmox host. The pool name, the addresses and the datasets on this page are from the old plan. The reasons for the new layout are on [Family Data Gets Three Copies](/pages/homelab-architecture/decisions/family-data).
+
+</Callout>
 
 Once `tank` exists, the next job is to turn it into something the rest of the lab can actually consume.
 
@@ -204,10 +210,10 @@ pct exec 200 bash
 cat >> /etc/nginx/conf.d/truenas.conf << 'EOF'
 server {
     listen 443 ssl http2;
-    server_name nas.sysya.org;
+    server_name nas.example.com;
 
-    ssl_certificate     /etc/letsencrypt/live/sysya.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/sysya.org/privkey.pem;
+    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
 
     location / {
         proxy_pass http://192.168.50.50;

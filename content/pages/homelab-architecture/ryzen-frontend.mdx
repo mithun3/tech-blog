@@ -2,11 +2,18 @@
 title: "Node 2: The Ryzen Frontend"
 description: "The physical architecture of the frontend node: high clock speeds, low latency, and efficient proxying for edge workloads."
 publishedAt: "2026-09-23"
+updatedAt: "2026-12-02"
 order: 5
-status: published
+status: archived
 ---
 
 # Node 2: The Ryzen Frontend
+
+<Callout type="warning">
+
+This is Node 2 as I planned it in September 2026, with a Cloudflare Tunnel and NGINX at the front. The lab was built differently. The front door is Caddy and Tailscale, nothing is published to the internet, and this node also carries the backup NAS and the apps. What the machine is today is at the end of [X570 · Ryzen 9 5950X · Dual RTX 3090](/pages/hardware/builds/x570-5950x-rtx3090#where-this-machine-is-now).
+
+</Callout>
 
 If the EPYC node is the heavy-lifting factory, the **Ryzen Frontend** is the high-speed logistics hub. This node sits at the edge of our logical network, handling incoming requests, routing traffic, and running the control plane services that keep the lab alive.
 

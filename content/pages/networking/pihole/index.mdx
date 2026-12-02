@@ -2,12 +2,18 @@
 title: "Pi-hole In A Homelab"
 description: "Where Pi-hole fits in a homelab network, why a second instance matters, and how to think about router DHCP, upstream DNS, and failover before choosing a platform."
 publishedAt: "2026-02-08"
-updatedAt: "2026-02-08"
+updatedAt: "2026-12-02"
 order: 4
 status: published
 ---
 
 # Pi-hole In A Homelab
+
+<Callout type="info">
+
+In my lab both Pi-holes are small boards now, sharing one address that moves to whichever is alive. The second one is no longer a container on Proxmox: [Three Guests I Removed](/pages/homelab-architecture/decisions/removed-guests).
+
+</Callout>
 
 Pi-hole looks like an application until the day it stops answering queries.
 

@@ -2,11 +2,18 @@
 title: "Secure Service Exposure On Proxmox"
 description: "Choose how to expose Proxmox-hosted services over HTTPS without losing the separation between platform decisions, certificate strategy, and workload-specific runbooks."
 publishedAt: "2024-11-18"
+updatedAt: "2026-12-02"
 order: 5
 status: published
 ---
 
 # Secure Service Exposure On Proxmox
+
+<Callout type="info">
+
+These pages are the ways I used to reach services from outside: a Cloudflare Tunnel, an Nginx proxy and per-service certificates. The lab publishes nothing to the internet now. Remote access is on [Tailscale, And No Open Ports](/pages/homelab-architecture/decisions/remote-access), and one proxy holds one certificate: [One Certificate, One Front Door](/pages/homelab-architecture/decisions/one-certificate).
+
+</Callout>
 
 This subsection starts at the moment a private service stops feeling private enough.
 

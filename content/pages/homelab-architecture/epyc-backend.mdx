@@ -2,11 +2,18 @@
 title: "Node 1: The EPYC Backend"
 description: "The physical architecture of the backend node: massive PCIe lanes for AI workloads, ECC memory, and bare-metal ZFS storage passthrough."
 publishedAt: "2026-09-23"
+updatedAt: "2026-12-02"
 order: 4
-status: published
+status: archived
 ---
 
 # Node 1: The EPYC Backend
+
+<Callout type="warning">
+
+This is Node 1 as I planned it in September 2026. The hardware went in much as drawn. What runs on it did not: the GPUs serve llama.cpp from a container, not a VM, the pool is a three-way mirror, not RAID-Z1, and the NAS shares live in a storage VLAN of their own. The machine as built is on [Supermicro H12SSL-i · EPYC 7F72 · Dual RTX 3090](/pages/hardware/builds/epyc-7f72-rtx3090).
+
+</Callout>
 
 The foundation of this disaggregated architecture relies on a strict separation of concerns. While the Ryzen Frontend handles high-frequency proxying and edge routing, the **EPYC Backend** is a purpose-built heavy lifter designed for 100B+ parameter AI inference and massive ZFS storage arrays.
 

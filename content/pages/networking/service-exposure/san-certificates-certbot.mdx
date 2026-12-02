@@ -2,11 +2,18 @@
 title: "SAN Certificates On Proxmox With Certbot"
 description: "Use grouped SAN certificates with Certbot on the Nginx reverse-proxy guest when one wildcard feels too broad but one certificate per service feels too noisy."
 publishedAt: "2025-01-12"
+updatedAt: "2026-12-02"
 order: 5
-status: published
+status: archived
 ---
 
 # SAN Certificates On Proxmox With Certbot
+
+<Callout type="warning">
+
+This certificate setup sits on top of the Nginx proxy I no longer run. The lab uses one wildcard certificate on one proxy now: [One Certificate, One Front Door](/pages/homelab-architecture/decisions/one-certificate). The steps still work if Nginx and separate certificates are what you want.
+
+</Callout>
 
 This is the middle-ground certificate path.
 
@@ -35,19 +42,19 @@ The source notes grouped services like this:
 
 ```text
 SAN Cert #1: AI Services
-  openwebui.sysya.org
-  llamacpp.sysya.org
-  ollama.sysya.org
+  openwebui.example.com
+  llamacpp.example.com
+  ollama.example.com
 
 SAN Cert #2: Core Infrastructure
-  pihole.sysya.org
-  nextcloud.sysya.org
-  plex.sysya.org
+  pihole.example.com
+  nextcloud.example.com
+  plex.example.com
 
 SAN Cert #3: Admin And Utility Services
-  pgadmin.sysya.org
-  portainer.sysya.org
-  syncthing.sysya.org
+  pgadmin.example.com
+  portainer.example.com
+  syncthing.example.com
 ```
 
 The concrete command examples below keep the smaller, validated grouping from the source document. The pattern is what matters: decide the groups first, then issue certificates against those groups intentionally.[^1]
@@ -56,13 +63,13 @@ The concrete command examples below keep the smaller, validated grouping from th
 
 ```bash
 # AI/ML Services
-CERT1_DOMAINS="openwebui.sysya.org,llamacpp.sysya.org"
+CERT1_DOMAINS="openwebui.example.com,llamacpp.example.com"
 
 # Infrastructure Services
-CERT2_DOMAINS="pihole.sysya.org,nextcloud.sysya.org"
+CERT2_DOMAINS="pihole.example.com,nextcloud.example.com"
 
 # Admin Services
-CERT3_DOMAINS="pgadmin.sysya.org,portainer.sysya.org,syncthing.sysya.org"
+CERT3_DOMAINS="pgadmin.example.com,portainer.example.com,syncthing.example.com"
 ```
 
 ## Step 2: Issue SAN Certificates With Certbot
@@ -73,15 +80,15 @@ Certbot supports multiple `-d` flags on a single certificate request, so every n
 
 ```bash
 certbot certonly --standalone \
-  -d openwebui.sysya.org \
-  -d llamacpp.sysya.org \
+  -d openwebui.example.com \
+  -d llamacpp.example.com \
   --agree-tos \
   -m admin@example.com
 
 # Or with DNS challenge (more reliable):
 certbot certonly --manual \
-  -d openwebui.sysya.org \
-  -d llamacpp.sysya.org \
+  -d openwebui.example.com \
+  -d llamacpp.example.com \
   --preferred-challenges dns \
   -m admin@example.com
 
@@ -93,8 +100,8 @@ certbot certonly --manual \
 
 ```bash
 certbot certonly --manual \
-  -d pihole.sysya.org \
-  -d nextcloud.sysya.org \
+  -d pihole.example.com \
+  -d nextcloud.example.com \
   --preferred-challenges dns \
   -m admin@example.com
 ```
@@ -103,9 +110,9 @@ certbot certonly --manual \
 
 ```bash
 certbot certonly --manual \
-  -d pgadmin.sysya.org \
-  -d portainer.sysya.org \
-  -d syncthing.sysya.org \
+  -d pgadmin.example.com \
+  -d portainer.example.com \
+  -d syncthing.example.com \
   --preferred-challenges dns \
   -m admin@example.com
 ```
@@ -117,14 +124,14 @@ certbot certificates
 
 # Output:
 # Found the following certs:
-#   Certificate Name: openwebui.sysya.org
-#     Domains: openwebui.sysya.org, llamacpp.sysya.org
+#   Certificate Name: openwebui.example.com
+#     Domains: openwebui.example.com, llamacpp.example.com
 #     Expiry date: 2026-05-10
-#   Certificate Name: pihole.sysya.org
-#     Domains: pihole.sysya.org, nextcloud.sysya.org
+#   Certificate Name: pihole.example.com
+#     Domains: pihole.example.com, nextcloud.example.com
 #     Expiry date: 2026-05-10
-#   Certificate Name: pgadmin.sysya.org
-#     Domains: pgadmin.sysya.org, portainer.sysya.org, syncthing.sysya.org
+#   Certificate Name: pgadmin.example.com
+#     Domains: pgadmin.example.com, portainer.example.com, syncthing.example.com
 #     Expiry date: 2026-05-10
 ```
 
@@ -152,11 +159,11 @@ server {
 # SAN Certificate #1: AI Services (openwebui, llamacpp)
 server {
     listen 443 ssl http2;
-    server_name openwebui.sysya.org llamacpp.sysya.org;
+    server_name openwebui.example.com llamacpp.example.com;
     
     # One certificate covers both domains
-    ssl_certificate /etc/letsencrypt/live/openwebui.sysya.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/openwebui.sysya.org/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/openwebui.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/openwebui.example.com/privkey.pem;
     
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_ciphers HIGH:!aNULL:!MD5;
@@ -167,10 +174,10 @@ server {
     
     # Route to correct backend based on host
     location / {
-        if ($host = "openwebui.sysya.org") {
+        if ($host = "openwebui.example.com") {
             proxy_pass http://192.168.50.30:42;
         }
-        if ($host = "llamacpp.sysya.org") {
+        if ($host = "llamacpp.example.com") {
             proxy_pass http://192.168.50.45:65535;
         }
         
@@ -188,11 +195,11 @@ server {
 # SAN Certificate #2: Infrastructure (pihole, nextcloud)
 server {
     listen 443 ssl http2;
-    server_name pihole.sysya.org nextcloud.sysya.org;
+    server_name pihole.example.com nextcloud.example.com;
     
     # One certificate covers both domains
-    ssl_certificate /etc/letsencrypt/live/pihole.sysya.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/pihole.sysya.org/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/pihole.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/pihole.example.com/privkey.pem;
     
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_ciphers HIGH:!aNULL:!MD5;
@@ -201,10 +208,10 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     
     location / {
-        if ($host = "pihole.sysya.org") {
+        if ($host = "pihole.example.com") {
             proxy_pass http://192.168.50.10:80;
         }
-        if ($host = "nextcloud.sysya.org") {
+        if ($host = "nextcloud.example.com") {
             proxy_pass http://192.168.50.33:80;
         }
         
@@ -218,11 +225,11 @@ server {
 # SAN Certificate #3: Admin (pgadmin, portainer, syncthing)
 server {
     listen 443 ssl http2;
-    server_name pgadmin.sysya.org portainer.sysya.org syncthing.sysya.org;
+    server_name pgadmin.example.com portainer.example.com syncthing.example.com;
     
     # One certificate covers all three
-    ssl_certificate /etc/letsencrypt/live/pgadmin.sysya.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/pgadmin.sysya.org/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/pgadmin.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/pgadmin.example.com/privkey.pem;
     
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_ciphers HIGH:!aNULL:!MD5;
@@ -231,13 +238,13 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     
     location / {
-        if ($host = "pgadmin.sysya.org") {
+        if ($host = "pgadmin.example.com") {
             proxy_pass http://192.168.50.35:80;
         }
-        if ($host = "portainer.sysya.org") {
+        if ($host = "portainer.example.com") {
             proxy_pass http://192.168.50.36:9000;
         }
-        if ($host = "syncthing.sysya.org") {
+        if ($host = "syncthing.example.com") {
             proxy_pass http://192.168.50.34:8384;
         }
         
@@ -285,10 +292,10 @@ If the goal is fully unattended DNS renewals, reuse the hook-based pattern from 
 certbot certificates
 
 # Check specific SAN cert expiry
-certbot certificates --cert-name openwebui.sysya.org
+certbot certificates --cert-name openwebui.example.com
 
 # All three SANs renew together
-certbot renew --cert-name openwebui.sysya.org
+certbot renew --cert-name openwebui.example.com
 
 # Or renew all at once
 certbot renew
@@ -299,22 +306,22 @@ certbot renew
 This is where SAN certificates make the tradeoff obvious. Adding a name changes the grouped certificate itself, so you are reissuing that grouped certificate rather than simply attaching one more file to the proxy.[^1][^2]
 
 ```bash
-# Desired: Add homeassistant.sysya.org to AI Services group
+# Desired: Add homeassistant.example.com to AI Services group
 
 # Option 1: Revoke old cert and issue new one with additional domain
-certbot delete --cert-name openwebui.sysya.org
+certbot delete --cert-name openwebui.example.com
 
 certbot certonly --manual \
-  -d openwebui.sysya.org \
-  -d llamacpp.sysya.org \
-  -d homeassistant.sysya.org \  # NEW!
+  -d openwebui.example.com \
+  -d llamacpp.example.com \
+  -d homeassistant.example.com \  # NEW!
   --preferred-challenges dns
 
 # This counts as 1 new certificate (against 50/week limit)
 
 # Option 2: Issue separate cert for new service (becomes individual cert)
 certbot certonly --manual \
-  -d homeassistant.sysya.org \
+  -d homeassistant.example.com \
   --preferred-challenges dns
 ```
 
@@ -322,9 +329,9 @@ certbot certonly --manual \
 
 ```text
 /etc/letsencrypt/live/
-  openwebui.sysya.org/  (covers openwebui, llamacpp, ollama)
-  pihole.sysya.org/     (covers pihole, nextcloud)
-  pgadmin.sysya.org/    (covers pgadmin, portainer, syncthing)
+  openwebui.example.com/  (covers openwebui, llamacpp, ollama)
+  pihole.example.com/     (covers pihole, nextcloud)
+  pgadmin.example.com/    (covers pgadmin, portainer, syncthing)
 
 /etc/nginx/sites-available/
   san-services.conf

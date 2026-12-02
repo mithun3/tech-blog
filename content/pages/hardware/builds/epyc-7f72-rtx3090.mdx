@@ -1,0 +1,163 @@
+---
+title: "Supermicro H12SSL-i · EPYC 7F72 · Dual RTX 3090"
+description: "The newest build, and Node 1 of the lab: a single-socket EPYC on a server board, where both RTX 3090s get a full x16 slot and the NAS drives get a controller of their own."
+publishedAt: "2026-12-02"
+order: 1
+status: published
+---
+
+# Supermicro H12SSL-i · EPYC 7F72 · Dual RTX 3090
+
+This is the newest build, and it exists because the last one ran out of lanes.
+
+On the [X570 rig](/pages/hardware/builds/x570-5950x-rtx3090) the second RTX 3090 sat in a slot that looks like x16 and is wired as x4, through the chipset. The NAS drives hung off the same chipset. It all worked, and none of it could be fixed with a setting.
+
+So the two cards moved. They now sit on a single-socket EPYC server board, each in its own x16 slot, with a slot left over for a proper disk controller.
+
+<LabSheet sheet="physical" focus="pve-epyc" caption="Node 1 on sheet 1: its trunk, its guests and its out-of-band ports." />
+
+## Specs
+
+```text
+Motherboard:  Supermicro H12SSL-i  (single socket SP3, PCIe 4.0)
+CPU:          AMD EPYC 7F72  (24 cores, 48 threads, 3.2 GHz base / 3.7 GHz boost, 240 W)
+RAM:          128 GB DDR4-3200 ECC RDIMM  (8× 16 GB)
+GPU:          2× NVIDIA RTX 3090  (24 GB GDDR6X each, 48 GB total)
+                EVGA XC3 Ultra Hybrid, 240 mm AIO    slot 1
+                MSI, air-cooled                       slot 7
+HBA:          Broadcom LSI 9400-16i                 slot 4
+Storage:      2× 2 TB M.2 NVMe, onboard             Proxmox, ZFS mirror
+              3× WD Red 8 TB, on the HBA            TrueNAS
+Network:      Mellanox ConnectX-4 Lx 25GbE SFP28
+Remote:       onboard BMC, with its own network port
+Case:         SilverStone ALTA D1
+PSU:          SilverStone HELA 1650R Platinum
+CPU cooler:   ARCTIC Freezer 4U-M Rev. 3, push/pull
+```
+
+## Why This Platform
+
+The whole argument is lanes.
+
+On the X570 board the CPU feeds one x16 slot and one M.2 slot directly. Everything else goes through the chipset.[^am4] That is why the second 3090 ran at x4.
+
+An EPYC 7002 has 128 PCIe 4.0 lanes.[^epyc] On this board that becomes five x16 slots and two x8 slots, plus two M.2 slots, all at PCIe 4.0.[^h12] I use four of the seven slots, and no card shares its lanes with another.
+
+Two more things came with the server platform.
+
+The first is ECC memory. The CPU has eight memory channels and all eight are filled, with 128 GB of registered ECC.[^epyc] This node holds the family's files in a ZFS pool, so memory that corrects its own errors is the right kind.
+
+The second is a BMC on the board. The H12SSL-i has an ASPEED AST2500 management controller with its own network port.[^h12] I can reach the BIOS, the console and the power button from my desk, with the machine off.
+
+What I gave up is clock speed. The 5950X boosts to 4.9 GHz. The 7F72 tops out at 3.7 GHz.[^epyc] For a node that serves models and stores files, I do not miss it.
+
+## PCIe Topology
+
+```text
+EPYC 7F72  (128 PCIe 4.0 lanes)
+  |
+  ├── Slot 1   x16   GPU #1  RTX 3090, EVGA Hybrid
+  ├── Slot 4   x8    LSI 9400-16i HBA  →  3× WD Red 8 TB
+  ├── Slot 7   x16   GPU #2  RTX 3090, MSI
+  ├── M.2 ×2   x4    2× NVMe, the Proxmox mirror
+  └── one more slot  Mellanox ConnectX-4 Lx
+```
+
+Slots 1 and 7 are both x16 on this board, and slot 4 is x8.[^h12] The HBA is an x8 card, so it loses nothing there.[^hba]
+
+Side by side with the rig the cards came from:
+
+| | X570 rig, as it was | This build |
+|---|---|---|
+| GPU #1 | x16, from the CPU | x16, from the CPU |
+| GPU #2 | x4, through the chipset | x16, from the CPU |
+| NAS drives | the board's SATA ports | their own HBA, in an x8 slot |
+| Memory | 64 GB DDR4 | 128 GB DDR4 ECC, registered |
+| Remote console | none on the board | a BMC on the board |
+| CPU | 16 cores, up to 4.9 GHz | 24 cores, up to 3.7 GHz |
+
+## The HBA Is The Other Half
+
+The GPUs get the attention, but the disk controller is the part that changed how I run storage.
+
+On the X570 the data drives were on the motherboard's SATA ports, which means Proxmox could see them. Here they hang off the LSI 9400-16i, and the whole card is passed through to a TrueNAS VM. Proxmox never touches those disks. TrueNAS sees real drives, with their SMART data, and owns the pool end to end.
+
+The card has sixteen ports and I use three.[^hba] That is room to grow without opening the case for a second controller.
+
+Why the data is laid out the way it is, on a three-way mirror with a second NAS pulling a copy, is on [Family Data Gets Three Copies](/pages/homelab-architecture/decisions/family-data).
+
+## BIOS Settings
+
+A server board has no reason to sit next to a monitor. I reach the BIOS through the BMC's remote console and press **DEL** during POST.
+
+| Menu | Setting | Value | Why |
+|---|---|---|---|
+| Advanced, CPU Configuration | SVM Mode | **Enabled** | Required for the KVM hypervisor |
+| Advanced, CPU Configuration | Global C-state Control | **Disabled** | Keeps the CPU out of deep sleep states |
+| Advanced, PCIe/PCI/PnP Configuration | Above 4G Decoding | **Enabled** | Allocates PCIe memory above 4 GB, which two 24 GB cards need |
+| Advanced, PCIe/PCI/PnP Configuration | SR-IOV Support | **Enabled** | For virtual functions on the network card, if I ever want them |
+| Advanced, NB Configuration | IOMMU | **Enabled** | The setting that lets the HBA be passed through to a VM |
+| Boot | Boot Mode | **UEFI only** | |
+| Boot | CSM Support | **Disabled** | |
+| Boot | Secure Boot | **Disabled** | Simplifies the NVIDIA driver install |
+
+My notes also have SMEE and PCIe ARI Support enabled.
+
+After the first boot into Proxmox, three checks tell me the settings landed:
+
+```bash
+# The IOMMU is on
+dmesg | grep -e DMAR -e IOMMU -e AMD-Vi
+
+# Which IOMMU group each device is in. The HBA and the GPUs should not share one.
+for d in /sys/kernel/iommu_groups/*/devices/*; do
+  n=${d#*/iommu_groups/*}; n=${n%%/*}
+  printf 'IOMMU Group %s ' "$n"; lspci -nns "${d##*/}"
+done
+
+# The network card is there
+lspci | grep Mellanox
+```
+
+## Two Things That Bit Me
+
+The first was the clock. When I was installing Rocky Linux on this board, the installer refused every single package with a bad signature. Not one package. All of them. The cause was the board's clock: the BIOS was set to 2025. Once the clock was right, the install went through cleanly.
+
+The second was a DOS stick. A DOS-based firmware tool would not boot at all, and that one was my own BIOS settings. With CSM off the board is UEFI only, and an old DOS stick has nothing to boot with.
+
+The install stick has a story of its own, and it is on [How I Build A Node Now](/pages/proxmox/setup/building-a-node).
+
+## Power
+
+On the old rig I capped each card at 250 W, because that machine had a 1200 W power supply. [GPU Power Management](/pages/gpu-ai/gpu-power-management) is that setup.
+
+This build has a 1650 W supply, and I have not set a cap here yet. The cards run at their stock limits, 350 W and 370 W. I want to benchmark first and pick the number from that.
+
+One detail changed with the move. `nvidia-smi` now lists the EVGA card as GPU 0 and the MSI as GPU 1, the other way round from the old rig. Any script that names a card by number has to be checked.
+
+## What It Runs
+
+This machine is Node 1, `pve-epyc`, and it runs Proxmox VE 9. It has two jobs and two guests:
+
+- a container that serves the models with llama.cpp in router mode, holding both GPUs
+- a TrueNAS VM that holds the HBA and the family's data
+
+The other guests run on the second node, which is the X570 this build took the cards from.
+
+The network card is a 25GbE one that also links at 10GbE.[^cx4] It runs at 10 Gb/s today, over a DAC cable, because the switch port it plugs into is a 10G port.
+
+## Related Pages
+
+- [X570 · Ryzen 9 5950X · Dual RTX 3090](/pages/hardware/builds/x570-5950x-rtx3090) - the rig the GPUs came from, and what it does now.
+- [How I Build A Node Now](/pages/proxmox/setup/building-a-node) - the Proxmox install on this machine, and the network it sits on.
+- [GPU Passthrough On Proxmox](/pages/gpu-ai/gpu-passthrough) - the host-side NVIDIA groundwork.
+- [llama.cpp Router Mode On Proxmox](/pages/gpu-ai/llamacpp/router-mode) - how one server holds several models across two cards.
+- [Family Data Gets Three Copies](/pages/homelab-architecture/decisions/family-data) - what the HBA and the three drives are for.
+- [Two Nodes, No Cluster](/pages/homelab-architecture/decisions/standalone-nodes) - why this node and the X570 do not form a cluster.
+- [PCIe Fundamentals](/pages/hardware/pcie/fundamentals) - CPU lanes, chipset lanes and why the difference matters.
+
+[^am4]: [AMD socket AM4 chipsets](https://www.amd.com/en/products/processors/chipsets/am4.html): on X570 the processor provides one x16 (or two x8) graphics link and one x4 NVMe link directly. [MSI MAG X570 TOMAHAWK WIFI user manual](https://download.msi.com/archive/mnu_exe/mb/E7C84v1.1.pdf): the second full-length slot, PCI_E3, comes from the chipset and supports x4 mode.
+[^epyc]: [AMD server processor specifications](https://www.amd.com/en/products/specifications/server-processor.html), row "AMD EPYC 7F72": 24 cores, 48 threads, base clock 3.2 GHz, max boost clock up to 3.7 GHz, default TDP 240 W, PCIe 4.0 x128, 8 memory channels, DDR4 up to 3200 MT/s. [AMD Ryzen 9 5950X](https://www.amd.com/en/products/processors/desktops/ryzen/5000-series/amd-ryzen-9-5950x.html): 16 cores, 32 threads, max boost clock up to 4.9 GHz.
+[^h12]: [Supermicro H12SSL-i/C/CT/NT user's manual, MNL-2314](https://www.supermicro.com/manuals/motherboard/EPYC7000/MNL-2314.pdf): a single EPYC 7002/7003 processor in socket SP3; expansion slots 1, 3, 5, 6 and 7 are PCIe 4.0 x16, slots 2 and 4 are PCIe 4.0 x8; two M.2 slots at PCIe 4.0 x4; an ASPEED AST2500 BMC with a dedicated IPMI LAN port; eight DIMM slots.
+[^hba]: [Broadcom 9400 series HBA product brief](https://docs.broadcom.com/doc/BC00-0459EN): the 9400-16i has 16 internal ports, supports SAS, SATA and NVMe drives, and its host bus is PCIe 3.1 x8.
+[^cx4]: [NVIDIA ConnectX-4 Lx EN product brief](https://network.nvidia.com/files/doc-2020/pb-connectx-4-lx-en-card.pdf): the 25GbE SFP28 cards support Ethernet speeds of 25, 10 and 1 GbE.

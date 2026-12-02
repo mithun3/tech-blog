@@ -2,12 +2,18 @@
 title: "GPU Power Management On Proxmox"
 description: "Use persistence mode and power limits on Proxmox-hosted NVIDIA GPUs, with dual-GPU PSU headroom planning, 250 W tradeoffs, and boot-time reapplication."
 publishedAt: "2024-12-14"
-updatedAt: "2025-01-17"
+updatedAt: "2026-12-02"
 order: 3
 status: published
 ---
 
 # GPU Power Management On Proxmox
+
+<Callout type="info">
+
+I wrote this for the X570 rig and its 1200 W power supply. The two cards now sit in the [EPYC build](/pages/hardware/builds/epyc-7f72-rtx3090), which has a 1650 W supply and no cap set yet. The method on this page has not changed. Check which card is GPU 0 before reusing the script, because the order changed with the move.
+
+</Callout>
 
 This page starts where [GPU Passthrough On Proxmox](/pages/gpu-ai/gpu-passthrough) stops.
 

@@ -2,6 +2,7 @@
 title: "Homelab Architecture"
 description: "How the homelab is split across nodes by role, and which services belong on which machine."
 publishedAt: "2026-11-20"
+updatedAt: "2026-12-02"
 order: 1
 status: published
 ---
@@ -16,9 +17,9 @@ How the network itself is wired (bridges, VLANs and segmentation) lives in [Home
 
 - [Homelab Drawing Set](/pages/homelab-architecture/drawing-set) - the lab as it is built, drawn from its own repo: cables, VLANs and services.
 - [Why The Lab Is Built This Way](/pages/homelab-architecture/decisions) - the decisions behind the lab: what I ran before, what I chose and what it costs me.
-- [Workload Segregation](/pages/homelab-architecture/workload-segregation) - how services are split between the EPYC backend and the Ryzen frontend so that heavy compute does not starve edge services.
-- [Node 1: The EPYC Backend](/pages/homelab-architecture/epyc-backend) - the physical architecture of the backend node: massive PCIe lanes for AI workloads, ECC memory, and bare-metal ZFS storage passthrough.
-- [Node 2: The Ryzen Frontend](/pages/homelab-architecture/ryzen-frontend) - the physical architecture of the frontend node: high clock speeds, low latency, and efficient proxying for edge workloads.
+- [Workload Segregation](/pages/homelab-architecture/workload-segregation) - an earlier design: how services were to be split between the two nodes.
+- [Node 1: The EPYC Backend](/pages/homelab-architecture/epyc-backend) - Node 1 as I planned it in September 2026. The machine as built is on [its build page](/pages/hardware/builds/epyc-7f72-rtx3090).
+- [Node 2: The Ryzen Frontend](/pages/homelab-architecture/ryzen-frontend) - Node 2 as I planned it in September 2026. What the machine does today is on [its build page](/pages/hardware/builds/x570-5950x-rtx3090).
 
 ## Related Topics
 

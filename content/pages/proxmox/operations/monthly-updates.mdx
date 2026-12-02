@@ -2,23 +2,24 @@
 title: "Monthly Updates With Ansible"
 description: "How the lab is updated now: one playbook, one host at a time, a canary first, and a kernel check the reboot flag could not give me."
 publishedAt: "2026-11-21"
+updatedAt: "2026-12-02"
 order: 4
 status: published
 ---
 
 # Monthly Updates With Ansible
 
-My old update routine ran on the Proxmox host. A snapshot of every container first, then the host, then each container in a loop. [Update And Maintenance](/pages/proxmox/operations/update-maintenance) is that routine.
+My old update routine ran on the Proxmox host. A snapshot of every container first, then the host, then each container in a loop. [Update And Maintenance](/pages/proxmox/operations/update-maintenance) is that routine, and I ran it by hand for a long time.
 
 It stopped fitting the lab. There are two nodes and a handful of small boards now, and most of them have no internet of their own.
 
-So the updates come from my Mac: one playbook, run against one host at a time. The plan is once a month. The first full run was on 8 November 2026, and this page is that run, with its lessons built in.
+So the updates come from my Mac: one playbook, run against one host at a time. The plan is once a month. The first full run was on 8 November 2026, across nine hosts, and it took about an hour and three quarters from the first host to the last check. This page is that run, with what it taught me built in.
 
 <LabSheet sheet="services" focus="chain-egress" caption="The way out, on sheet 3. Every package on this page comes through it." />
 
 ## What The Playbook Does
 
-On each host, five steps:
+On each host it does five things:
 
 1. Upgrade every package, allowing apt to remove one when it has to. That is what Proxmox asks for: a plain `apt upgrade` can leave a Proxmox host half upgraded.[^full-upgrade]
 2. On the Pi-hole boards, run Pi-hole's own updater, but only when a part of Pi-hole is behind.
@@ -28,21 +29,44 @@ On each host, five steps:
 
 Every package comes through the [package cache](/pages/services/package-cache-on-a-pi), like everything else in the lab.
 
-Apps that are pinned to a version, like the monitoring images, are not apt's business. Their pins are bumped in their own role, on purpose.
+Apps that are pinned to a version, like the monitoring images, are not apt's business. I bump their pins in their own role, on purpose, and not on update day.
 
 ## One Host At A Time
 
-I could point the playbook at everything at once. I don't. The first run showed me why:
+I could point the playbook at everything at once. I don't, and the first run showed me three reasons why.
 
-- The hosts come in a different order every time. A full run could reboot the proxy, or a node, before the canary has even been tried.
-- The small boards each have their own sudo password, and one run takes only one.
-- With one host per run, a failure shows at once, and nothing after it has changed.
+The hosts come in a different order every time. I listed them three times and got three orders. A full run could reboot the proxy, or a node, before the canary has even been tried.
 
-So it is one command per host:
+The small boards each have their own sudo password, and one run takes only one. I found that out the direct way: one board failed with `Missing sudo password`, and I had to run it again.
+
+And with one host per run, a failure shows at once, and nothing after it has changed.
+
+So it is one command per host, with the output kept in a folder for the day:
 
 ```bash
-ansible-playbook ansible/playbooks/update_all.yml --limit searxng
+L=~/lab-update-logs/$(date +%F)
+mkdir -p "$L"
+
+ansible-playbook ansible/playbooks/update_all.yml --limit searxng | tee $L/searxng.txt
 ```
+
+A normal run ends like this:
+
+```text
+TASK [Upgrade all packages (apt dist-upgrade)] *********************************
+changed: [searxng]
+
+TASK [Check whether a reboot is required] **************************************
+ok: [searxng]
+
+TASK [Reboot (not Proxmox nodes)] **********************************************
+skipping: [searxng]
+
+PLAY RECAP *********************************************************************
+searxng                    : ok=3    changed=1    unreachable=0    failed=0    skipped=2    rescued=0    ignored=0
+```
+
+`failed=0` is the line I read. `changed=0` is fine too: it means nothing was pending. If a run says `failed=1`, I fix the cause and run the same host again. I do not go on to the next one.
 
 Before the first host, and after every host, I ask Prometheus one question: is anything down?
 
@@ -67,7 +91,7 @@ That reboot takes the front door and the home hub away for about three minutes, 
 
 The old routine trusted `/var/run/reboot-required`. If the file was there, reboot. If not, done.
 
-After the first run I looked at which hosts actually write that file. Debian's kernel packages do not. A hook in `/etc/kernel/postinst.d/` does, such as the one `unattended-upgrades` installs. On 8 November 2026 exactly one host in my lab had such a hook: the proxy board.
+On the first run the node got a new kernel, and the playbook printed no reminder. So afterwards I looked at which hosts actually write that file. Debian's kernel packages do not. A hook in `/etc/kernel/postinst.d/` does, such as the one `unattended-upgrades` installs. On 8 November 2026 exactly one host in my lab had such a hook: the proxy board.
 
 So on every other host a new kernel could be installed, the flag would stay quiet, and the Proxmox reminder would never print.
 
@@ -86,12 +110,21 @@ fi
 
 The second line picks out the kernel's kind, so a Proxmox kernel is only compared with Proxmox kernels, and a Raspberry Pi kernel with Raspberry Pi kernels. Containers are left out: they run their node's kernel.
 
+## Reboots, One At A Time
+
+The hosts that are due get rebooted one by one, and the order matters here too: a Pi-hole, then the Tailscale board, then the node last. The node carries the other Tailscale router, so rebooting it while the board is still coming back would take both ways in away at once.
+
+I did not wait long enough the first time. Three reboots started within four minutes, and for one scrape neither Tailscale router answered. Now the next reboot does not start until the checks after the previous one are clean.
+
+For the record, the three reboots that day took 42 seconds for the Pi-hole board, 65 seconds for the Tailscale board, and 157 seconds for the node with its guests.
+
 ## The GPU Node Gets Its Own Window
 
-The node with the GPUs is not in the monthly run. Two rules keep it out:
+The node with the GPUs is not in the monthly run. Two rules keep it out.
 
-- **The driver module is built before the reboot.** `dkms status` must show the NVIDIA module `installed` for the new kernel before the node boots into it.
-- **The host and the GPU container run the same driver.** Today that is 580.178.04, on both.
+The driver module has to be built before the reboot. `dkms status` must show the NVIDIA module `installed` for the new kernel before the node boots into it.
+
+And the host and the GPU container have to run the same driver. Today that is 580.178.04, on both.
 
 [The PVE 9.2 upgrade](/pages/proxmox/upgrades/pve-9-2-upgrade) in June 2026 is where both rules mattered most.
 
@@ -99,9 +132,11 @@ One more check belongs to that window. The blacklist that keeps the open-source 
 
 ## Rolling Back
 
-- **Packages have no undo.** A bad package is fixed forward: a newer one, or an older version pinned from the mirror.
-- **A kernel that misbehaves** on a Proxmox node: boot the previous kernel and pin it with `proxmox-boot-tool kernel pin <version>`, then run `proxmox-boot-tool refresh`. Without the refresh, the pin does not reach the boot partitions. Unpin once a fixed kernel arrives.[^pin]
-- **`apt -f install` is not a rollback.** It retries the same step that failed.
+Packages have no undo. A bad package is fixed forward: a newer one, or an older version pinned from the mirror.
+
+A kernel that misbehaves on a Proxmox node is easier. I boot the previous kernel and pin it with `proxmox-boot-tool kernel pin <version>`, then run `proxmox-boot-tool refresh`. Without the refresh, the pin does not reach the boot partitions. I unpin once a fixed kernel arrives.[^pin]
+
+`apt -f install` is not a rollback. It retries the same step that failed.
 
 The old routine trusted a flag. This one asks the kernel.
 

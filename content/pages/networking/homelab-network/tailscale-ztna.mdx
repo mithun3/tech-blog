@@ -2,11 +2,18 @@
 title: "Tailscale ZTNA & Subnet Routing"
 description: "A deep dive into the Zero Trust Network Access (ZTNA) overlay that replaces legacy port forwarding and Cloudflare Tunnels, utilizing Tailscale and strict MikroTik routing rules."
 publishedAt: "2026-09-23"
+updatedAt: "2026-12-02"
 order: 4
-status: published
+status: archived
 ---
 
 # Tailscale ZTNA & Subnet Routing
+
+<Callout type="warning">
+
+This is the remote access design as I first wrote it down, with one Tailscale node. The lab has two Tailscale routers now and a different sign-in, and the firewall rules are no longer written the way this page shows: [Tailscale, And No Open Ports](/pages/homelab-architecture/decisions/remote-access).
+
+</Callout>
 
 A non-negotiable requirement for this homelab architecture is 24/7, highly secure remote access to all infrastructure management interfaces (SSH, IPMI, JetKVM, Proxmox GUIs, and Observability dashboards). 
 

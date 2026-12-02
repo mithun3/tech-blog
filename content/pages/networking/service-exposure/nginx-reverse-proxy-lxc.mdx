@@ -2,11 +2,18 @@
 title: "Nginx Reverse Proxy LXC On Proxmox"
 description: "Run a dedicated Nginx reverse proxy in Proxmox, issue a wildcard certificate, and front multiple internal services behind one stable HTTPS entry point."
 publishedAt: "2024-12-16"
+updatedAt: "2026-12-02"
 order: 3
-status: published
+status: archived
 ---
 
 # Nginx Reverse Proxy LXC On Proxmox
+
+<Callout type="warning">
+
+This is the reverse proxy as I first ran it: Nginx in a container, with ports forwarded from the router. That container is gone. The lab's proxy is Caddy now, nothing is forwarded from the internet, and one wildcard certificate covers every name: [One Certificate, One Front Door](/pages/homelab-architecture/decisions/one-certificate) and [Tailscale, And No Open Ports](/pages/homelab-architecture/decisions/remote-access).
+
+</Callout>
 
 This is the self-hosted path.
 
@@ -132,8 +139,8 @@ This is the low-friction certificate strategy when the lab has multiple subdomai
 ```bash
 # Obtain wildcard certificate for all subdomains
  certbot certonly --manual \
-  -d sysya.org \
-  -d *.sysya.org \
+  -d example.com \
+  -d *.example.com \
   --preferred-challenges dns
 
 # Interactive prompts:
@@ -143,21 +150,21 @@ This is the low-friction certificate strategy when the lab has multiple subdomai
 # 4. For each domain, you'll see instructions:
 #
 #    Please deploy a DNS TXT record under the name
-#    _acme-challenge.sysya.org
+#    _acme-challenge.example.com
 #    with the following value:
 #    abc123def456ghi789...
 #
 #    (Go to your DNS provider, add record, then press Enter)
 
-# Repeat for both sysya.org and *.sysya.org
+# Repeat for both example.com and *.example.com
 
 # Success message:
 # Successfully received certificate.
-# Certificate is saved at: /etc/letsencrypt/live/sysya.org/
+# Certificate is saved at: /etc/letsencrypt/live/example.com/
 ```
 
 ```bash
-ls -la /etc/letsencrypt/live/sysya.org/
+ls -la /etc/letsencrypt/live/example.com/
 
 # Output:
 # -rw-r--r-- cert.pem
@@ -197,8 +204,8 @@ server {
     client_max_body_size 1000M;
 
     # Wildcard certificate - valid for all subdomains
-    ssl_certificate /etc/letsencrypt/live/sysya.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/sysya.org/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
 
     # Modern TLS configuration - strong security
     ssl_protocols TLSv1.2 TLSv1.3;
@@ -263,7 +270,7 @@ fi
 SERVICE_NAME=$1
 SERVICE_IP=$2
 SERVICE_PORT=$3
-SERVICE_DOMAIN="${SERVICE_NAME}.sysya.org"
+SERVICE_DOMAIN="${SERVICE_NAME}.example.com"
 CONFIG_FILE="/etc/nginx/sites-available/${SERVICE_DOMAIN}"
 
 echo "Adding service: ${SERVICE_NAME}"
@@ -310,7 +317,7 @@ nginx-add-service openwebui 192.168.50.30 42
 
 # Output:
 # Adding service: openwebui
-# Domain:  openwebui.sysya.org
+# Domain:  openwebui.example.com
 # Backend: 192.168.50.30:42
 #
 # Testing Nginx configuration...
@@ -483,14 +490,14 @@ Finish by wiring the renewal config and testing it:
 
 ```bash
 # Backup original
- cp /etc/letsencrypt/renewal/sysya.org.conf /etc/letsencrypt/renewal/sysya.org.conf.backup
+ cp /etc/letsencrypt/renewal/example.com.conf /etc/letsencrypt/renewal/example.com.conf.backup
 
 # Edit renewal configuration
- nano /etc/letsencrypt/renewal/sysya.org.conf
+ nano /etc/letsencrypt/renewal/example.com.conf
 ```
 
 ```ini
-[sysya.org]
+[example.com]
 # ... existing lines ...
 
 # Add these new lines:
@@ -529,12 +536,12 @@ Then verify externally:
 
 ```bash
 # From external device (not on your home network)
-curl -v http://openwebui.sysya.org
+curl -v http://openwebui.example.com
 # Should get HTTP 301 response redirecting to HTTPS
 ```
 
 ```bash
-curl https://openwebui.sysya.org
+curl https://openwebui.example.com
 # Expected: HTTP 200 response
 # Body: HTML from OpenWebUI service
 ```

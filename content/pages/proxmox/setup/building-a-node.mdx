@@ -2,6 +2,7 @@
 title: "How I Build A Node Now"
 description: "How my Proxmox nodes are built today: a hand install on a ZFS mirror, an out-of-band VLAN with no internet, and a playbook for everything after."
 publishedAt: "2026-11-21"
+updatedAt: "2026-12-02"
 order: 2
 status: published
 ---
@@ -16,6 +17,18 @@ The installer is still mine to click through. Everything after it is a playbook.
 
 <LabSheet sheet="logical" focus="pve-epyc pve-ryzen vlan-10" caption="Both nodes on the VLAN 10 bus of sheet 2." />
 
+## The Two Nodes
+
+| | Node 1, `pve-epyc` | Node 2, `pve-ryzen` |
+|---|---|---|
+| Hardware | [EPYC 7F72 on a Supermicro H12SSL-i](/pages/hardware/builds/epyc-7f72-rtx3090) | [Ryzen 9 5950X on an MSI X570](/pages/hardware/builds/x570-5950x-rtx3090) |
+| Job | the GPUs and the NAS | the front door and the everyday services |
+| Address | `10.0.10.20` | `10.0.10.21` |
+| Uplink | 10G, on a 25G card | 2.5G, the onboard port |
+| Remote console | the board's own BMC | a BMC card in a PCIe slot |
+
+Both run Proxmox VE 9. The steps below are the same for both, and where one node taught me something the other did not, I say which.
+
 ## What Changed
 
 | | My first install | Now |
@@ -28,9 +41,13 @@ The installer is still mine to click through. Everything after it is a playbook.
 
 ## Before The Installer
 
-If second-hand disks are going into the node, they go through [Used Drive Validation Before Deployment](/pages/proxmox/setup/used-drive-validation) first.
+If second-hand disks are going into the node, they go through [Used Drive Validation Before Deployment](/pages/proxmox/setup/used-drive-validation) first. The firmware settings for the server board are on [its build page](/pages/hardware/builds/epyc-7f72-rtx3090).
 
-Then the USB stick. Some of my install sticks failed their media check, and the likely cause was boring: a computer mounted the stick again after it was written, and changed it.
+Then the USB stick, which cost me more time than it should have.
+
+When Node 1 was first being set up, its install sticks kept failing the installer's media check. Always at 4.8 %, never anywhere else. That turned out to be the useful part. A fault in the hardware would fail at a different place each time. The same place every time meant the stick itself no longer matched the ISO, near the start of it.
+
+The likely cause was boring: a computer mounted the stick again after it was written, and changed it.
 
 So now the stick gets checked twice, and nothing else gets to touch it:
 
@@ -39,25 +56,54 @@ So now the stick gets checked twice, and nothing else gets to touch it:
 shasum -a 256 proxmox-ve_9.2-1.iso
 
 # 2. Write it (macOS; find the stick with diskutil list)
+diskutil unmountDisk /dev/diskN
 sudo dd if=proxmox-ve_9.2-1.iso of=/dev/rdiskN bs=4m
 
 # 3. Read the stick back and compare: same hash as step 1
 sudo head -c $(stat -f%z proxmox-ve_9.2-1.iso) /dev/rdiskN | shasum -a 256
 ```
 
-On Windows, Rufus works too, in DD mode, not ISO mode.
+Proxmox's own macOS instructions convert the ISO to a `.dmg` first and then write that.[^usb] Writing the ISO straight to the stick is what I do, and step 3 is how I know it worked.
 
-After step 3 the stick goes straight into the server. Not back into the Mac, not into a Windows PC "just to check".
+On Windows, Rufus works too, in DD mode, not ISO mode.[^usb]
+
+After step 3 the stick goes straight into the server. Not back into the Mac, and not into a Windows PC "just to check".
 
 ## The Install
 
-Three choices, and one thing to check.
+There are three choices to make, and one thing to check.
 
 - **Filesystem:** `zfs (RAID1)` across both NVMe drives, compression `zstd`. I leave the other advanced options alone.
 - **Address:** a static one in VLAN 10, for example `10.0.10.21/24` with gateway `10.0.10.1`. VLAN 10 has no DHCP at all, so there is nothing to pick from.
-- **Hostname:** this one is for life. Proxmox keeps each guest's configuration under the node's name, and its own guide says a node should only be renamed when it is empty.[^rename]
+- **Hostname:** this one is for life. Proxmox keeps each guest's configuration under the node's name, and the Proxmox wiki says a rename has to be done on an empty node.[^rename]
 
-The thing to check is the network card. On my second node the installer picked the 25G card I was not using yet, and I had to fix the bridge from the server's remote console. The cheaper fix is to look at that dropdown before clicking Next.
+The thing to check is the network card. On Node 2 the installer picked the 25G card I was not using yet, and I had to fix the bridge from the server's remote console. The cheaper fix is to look at that dropdown before clicking Next.
+
+## First Login
+
+The installer leaves root able to log in with the password I just typed. I use that exactly once, to put a key on the node, and then I switch it off.
+
+From the Mac:
+
+```bash
+# Put my key on the node
+ssh-copy-id -i ~/.ssh/id_ed25519.pub root@10.0.10.20
+
+# Prove the key works on its own. This must not ask for a password.
+ssh -o PasswordAuthentication=no root@10.0.10.20 hostname -f
+```
+
+Only when that second command answers without a prompt do I close the door, on the node:
+
+```bash
+echo 'PermitRootLogin prohibit-password' > /etc/ssh/sshd_config.d/10-hardening.conf
+echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config.d/10-hardening.conf
+sshd -t && systemctl reload ssh
+```
+
+The file goes in `sshd_config.d` on purpose. Debian reads that directory before the main file, so what is set there wins.[^sshd]
+
+I keep the first session open and test a new login from a second terminal before I close it. If I do lock myself out, SSH is gone but the web interface is not: the node's Shell in the web UI is still root, and the file above can be removed from there.
 
 ## The Network It Lives On
 
@@ -81,13 +127,13 @@ iface vmbr0 inet static
     bridge-vids 2-4094
 ```
 
-It is the same shape as the VLAN-aware bridge in the Proxmox admin guide.[^vlan]
+The `bridge-` lines are the same as the VLAN-aware bridge in the Proxmox admin guide.[^vlan] The difference is where the host's address sits. The guide's example puts it on a tagged sub-interface. Mine sits on the bridge itself, untagged, because VLAN 10 is the untagged VLAN on that trunk.
 
-`bridge-ports` is the uplink card, and the playbook has no default for it. It stops unless I name the card for that node, and it checks the card exists first. A wrong guess here takes the host off the network, so a guess is not allowed.
+`bridge-ports` is the uplink card, and the playbook has no default for it. It stops unless I name the card for that node, and it checks the card exists first. A wrong guess here takes the host off the network, so the playbook does not get to guess.
 
 The playbook removes the installer's own `vmbr0` first, writes this one, and applies it with `ifreload -a`, no reboot.[^ifreload] I run that part from the remote console, never over SSH. The SSH session can drop when the bridge reloads, and if I named the wrong card, the console is the only way back in.
 
-One cable per node, standard 1500-byte frames, no bonding. Nothing clever.
+There is one cable per node, standard 1500-byte frames, and no bonding.
 
 ### The Lockout
 
@@ -101,12 +147,13 @@ Now the order is fixed: remove the static entry first, then move the bridge. The
 
 VLAN 10 is OOBM, my out-of-band network. It holds the hosts, the server consoles and the NAS admin pages, and it has no route to the internet.
 
-Packages still have to come from somewhere, so they come through one small proxy board:
+Packages still have to come from somewhere, so they come through one small proxy board, by two routes.
 
-- **apt on the host** uses the package cache, through the same file every Debian machine in the lab gets. [Package Cache On A Raspberry Pi](/pages/services/package-cache-on-a-pi) covers it.
-- **Proxmox's own downloads** go through the datacenter `http_proxy` option, pointed at the same proxy.[^proxy] In my lab that includes the container templates.
+apt on the host uses the package cache, through the same file every Debian machine in the lab gets. [Package Cache On A Raspberry Pi](/pages/services/package-cache-on-a-pi) covers it.
 
-If the proxy board is down, the node waits for its updates. That is the trade.
+Proxmox's own downloads go through the datacenter `http_proxy` option, pointed at the same proxy.[^proxy] In my lab that includes the container templates.
+
+If the proxy board is down, the node waits for its updates. I accepted that when I took the internet away.
 
 ## Everything After The Installer
 
@@ -134,16 +181,16 @@ pveum user token add <user>@pve <token-name> --privsep 1 --expire $(date -d '+1 
 
 Two settings matter:
 
-- `--privsep 1` makes it a privilege-separated token. Its rights are the overlap of the user's rights and its own, so it can never do more than I granted it.[^token]
+- `--privsep 1` makes it a privilege-separated token. That is already the default, and I write it out anyway. Its rights are the overlap of the user's rights and its own, so it can never do more than I granted it.[^token]
 - `--expire` gives it an end date. Mine get a year.
 
-The playbook then grants the token rights on exactly what it needs: the guests it is meant to create, their storage, and the VLANs they use. On Node 2 that comes to ten paths. Anything more is a bug.
+The playbook then grants the token rights on exactly what it needs: the guests it is meant to create, their storage, and the VLANs they use. On Node 2 that comes to ten paths, and I check the list on the node afterwards. If it shows more than ten, something is wrong.
 
 Guests I built by hand get no rights at all, so the token cannot touch them.
 
 ## What Proxmox Owns Now
 
-Less than it used to.
+Proxmox owns less than it used to.
 
 Each node keeps its two boot disks. The family's data sits on disks behind a controller that is passed straight through to a TrueNAS VM, so Proxmox never touches them. That story is on [Family Data Gets Three Copies](/pages/homelab-architecture/decisions/family-data).
 
@@ -161,9 +208,11 @@ The installer is still a few screens of clicking. After that, almost everything 
 - [The Lab Is Built From Code](/pages/homelab-architecture/decisions/lab-as-code) - why a playbook.
 - [Two Nodes, No Cluster](/pages/homelab-architecture/decisions/standalone-nodes) - why two standalone nodes.
 
+[^usb]: [Proxmox VE Administration Guide, "Prepare Installation Media"](https://pve.proxmox.com/pve-docs/chapter-pve-installation.html#installation_prepare_media): the macOS instructions convert the ISO with `hdiutil convert` and write the resulting `.dmg` with `dd` to `/dev/rdiskX`; for Rufus, "you need to use the DD mode to make it work".
 [^rename]: [Proxmox VE Administration Guide, "Files"](https://pve.proxmox.com/pve-docs/chapter-pmxcfs.html#_files): guest configurations live in `nodes/<NAME>/qemu-server/` and `nodes/<NAME>/lxc/`. [Proxmox VE wiki, "Renaming a PVE node"](https://pve.proxmox.com/wiki/Renaming_a_PVE_node): the rename has to be done on an empty node.
-[^vlan]: [Proxmox VE Administration Guide, "VLAN on the Host"](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html#_vlan_on_the_host): the example VLAN-aware bridge sets `bridge-vlan-aware yes` and `bridge-vids 2-4094`.
+[^sshd]: [`sshd_config(5)` on Debian](https://manpages.debian.org/trixie/openssh-server/sshd_config.5.en.html): "/etc/ssh/sshd_config.d/*.conf files are included at the start of the configuration file, so options set there will override those in /etc/ssh/sshd_config"; with `PermitRootLogin` set to `prohibit-password`, "password and keyboard-interactive authentication are disabled for root".
+[^vlan]: [Proxmox VE Administration Guide, "VLAN on the Host"](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html#_vlan_on_the_host): the example VLAN-aware bridge sets `bridge-vlan-aware yes` and `bridge-vids 2-4094`, and puts the host's address on the tagged interface `vmbr0.5`.
 [^ifreload]: [Proxmox VE Administration Guide, "Live-Reload Network with ifupdown2"](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html#_live_reload_network_with_ifupdown2): changes to the network configuration can be applied by running `ifreload -a`.
 [^proxy]: [`datacenter.cfg(5)`, `http_proxy`](https://pve.proxmox.com/pve-docs/datacenter.cfg.5.html#_options): "Specify external http proxy which is used for downloads".
-[^token]: [Proxmox VE Administration Guide, "API Tokens"](https://pve.proxmox.com/pve-docs/chapter-pveum.html#pveum_tokens): the token value is only shown once, when it is generated; a privilege-separated token's effective permissions are the intersection of the user's and the token's; a token can be given an expiry date.
 [^boot]: [Proxmox VE Administration Guide, "Host Bootloader"](https://pve.proxmox.com/pve-docs/chapter-sysadmin.html#sysboot): EFI systems installed with ZFS as the root filesystem use systemd-boot unless Secure Boot is enabled, and systemd-boot reads the kernel command line from `/etc/kernel/cmdline`.
+[^token]: [Proxmox VE Administration Guide, "API Tokens"](https://pve.proxmox.com/pve-docs/chapter-pveum.html#pveum_tokens): the token value is only shown once, when it is generated; a privilege-separated token's effective permissions are the intersection of the user's and the token's, which is the default for new tokens; a token can be given an expiry date.

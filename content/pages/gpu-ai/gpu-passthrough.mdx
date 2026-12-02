@@ -2,7 +2,7 @@
 title: "GPU Passthrough On Proxmox"
 description: "Install NVIDIA drivers on the Proxmox host, expose GPUs into LXC containers, and keep single- or dual-GPU AI workloads stable inside the Proxmox stack."
 publishedAt: "2024-11-30"
-updatedAt: "2026-06-08"
+updatedAt: "2026-12-02"
 order: 2
 status: published
 ---
@@ -25,7 +25,7 @@ This guide assumes:
 
 If your homelab does not include a dedicated GPU, skip this page entirely.
 
-If you are doing this during a PVE 9.2 upgrade, read [PVE 9.2 Upgrade Runbook](/pages/proxmox/upgrades/pve-9-2-upgrade) first. The generic examples below use the 580.x branch, while the PVE 9.2/kernel 7.0 host path in this lab required NVIDIA 595.71.05 and also exposed the [Kernel 7.0 Boot Hang RCA](/pages/proxmox/upgrades/kernel-7-boot-hang-rca).
+If you are doing this during a PVE 9.2 upgrade, read [PVE 9.2 Upgrade Runbook](/pages/proxmox/upgrades/pve-9-2-upgrade) first. The generic examples below use the 580.x branch. During that upgrade in June 2026 I moved the host to NVIDIA 595.71.05, and the lab has since gone back to the 580 branch, on 580.178.04. The upgrade also exposed the [Kernel 7.0 Boot Hang RCA](/pages/proxmox/upgrades/kernel-7-boot-hang-rca).
 
 ## Host Preparation
 
@@ -283,7 +283,7 @@ done | grep -i nvidia
 
 Once both GPUs are visible to the host, decide how you want them to behave under sustained load before you start assigning them to services.
 
-For persistence mode, boot-time reapplication, and the 250 W dual-GPU tradeoffs on a 1200 W PSU, continue to [GPU Power Management On Proxmox](/pages/gpu-ai/gpu-power-management).
+For persistence mode, boot-time reapplication, and the 250 W dual-GPU tradeoffs I worked out on a 1200 W PSU, continue to [GPU Power Management On Proxmox](/pages/gpu-ai/gpu-power-management).
 
 ### Strategy A: One GPU Per Container
 

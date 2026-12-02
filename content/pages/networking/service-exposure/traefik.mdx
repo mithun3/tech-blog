@@ -51,7 +51,7 @@ services:
       - "--providers.docker=true"
       - "--providers.docker.exposedbydefault=false"
       - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
-      - "--certificatesresolvers.letsencrypt.acme.email=admin@sysya.org"
+      - "--certificatesresolvers.letsencrypt.acme.email=admin@example.com"
       - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
     ports:
       - "80:80"
@@ -67,7 +67,7 @@ services:
       - "8080"
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.openwebui.rule=Host(`openwebui.sysya.org`)"
+      - "traefik.http.routers.openwebui.rule=Host(`openwebui.example.com`)"
       - "traefik.http.routers.openwebui.entrypoints=web,websecure"
       - "traefik.http.routers.openwebui.tls.certresolver=letsencrypt"
       - "traefik.http.services.openwebui.loadbalancer.server.port=8080"
@@ -82,7 +82,7 @@ services:
       - "80"
     labels:
       - "traefik.enable=true"
-      - "traefik.http.routers.pihole.rule=Host(`pihole.sysya.org`)"
+      - "traefik.http.routers.pihole.rule=Host(`pihole.example.com`)"
       - "traefik.http.routers.pihole.entrypoints=web,websecure"
       - "traefik.http.routers.pihole.tls.certresolver=letsencrypt"
       - "traefik.http.services.pihole.loadbalancer.server.port=80"

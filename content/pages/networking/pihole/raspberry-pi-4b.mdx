@@ -2,12 +2,18 @@
 title: "Raspberry Pi 4B"
 description: "Deploy Pi-hole on a dedicated Raspberry Pi 4B with Pi OS Lite, SSH hardening, backups, and the Pi-side steps for active-passive DNS redundancy."
 publishedAt: "2025-12-04"
-updatedAt: "2026-05-08"
+updatedAt: "2026-12-02"
 order: 1
 status: published
 ---
 
 # Raspberry Pi 4B
+
+<Callout type="info">
+
+The lab's Pi-holes have moved on from this page. They run on two Raspberry Pi 3Bs now, and the secondary copies its settings from the primary every night with Pi-hole's own Teleporter. There is no quorum device either, because the Proxmox nodes are not a cluster: [Two Nodes, No Cluster](/pages/homelab-architecture/decisions/standalone-nodes).
+
+</Callout>
 
 ## Role: High-Availability DNS & Quorum
 

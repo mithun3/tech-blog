@@ -2,12 +2,18 @@
 title: "OpenClaw Channels, Daemon, And Secure Exposure"
 description: "Attach Telegram or Discord to OpenClaw, replace the broken user-daemon pattern with a system service, and expose the control UI through Cloudflare Tunnel without turning the hypervisor into the edge."
 publishedAt: "2025-01-24"
-updatedAt: "2025-01-31"
+updatedAt: "2026-12-02"
 order: 8
-status: published
+status: archived
 ---
 
 # OpenClaw Channels, Daemon, And Secure Exposure
+
+<Callout type="warning">
+
+This is the agent setup I ran on OpenClaw. I do not run OpenClaw any more, and the containers and addresses on this page are gone. The lab's agents run on Hermes now. The page stays as a record of how that system worked.
+
+</Callout>
 
 This page handles the parts that make OpenClaw feel like an assistant instead of a local binary.
 
@@ -204,7 +210,7 @@ nano /etc/cloudflared/config.yml
 Add this before the catch-all `http_status:404`:
 
 ```yaml
-  - hostname: openclaw.sysya.org
+  - hostname: openclaw.example.com
     service: http://192.168.50.85:18789
     originRequest:
       connectTimeout: 30s
@@ -213,7 +219,7 @@ Add this before the catch-all `http_status:404`:
 ### Create DNS And Restart
 
 ```bash
-cloudflared tunnel route dns proxmox-ve openclaw.sysya.org
+cloudflared tunnel route dns proxmox-ve openclaw.example.com
 systemctl restart cloudflared
 systemctl status cloudflared
 cloudflared tunnel info proxmox-ve
@@ -226,7 +232,7 @@ cloudflared tunnel info proxmox-ve
 openclaw dashboard --no-open
 ```
 
-Use the generated URL token to authenticate to `https://openclaw.sysya.org`.
+Use the generated URL token to authenticate to `https://openclaw.example.com`.
 
 If the control UI is exposed publicly, pair it with the Cloudflare Access pattern already described in [Cloudflare Tunnel On Proxmox](/pages/networking/service-exposure/cloudflare-tunnel) instead of leaving it as a naked internet-facing admin surface.
 
@@ -236,11 +242,11 @@ After adding OpenClaw, the tunnel can route:
 
 | Subdomain | Backend | Service |
 |-----------|---------|---------|
-| `openwebui.sysya.org` | `http://192.168.50.30:42` | Open WebUI |
-| `openclaw.sysya.org` | `http://192.168.50.85:18789` | OpenClaw Gateway |
-| `llamacpp.sysya.org` | `https://192.168.50.45:8012` | llama.cpp API |
-| `grafana.sysya.org` | `http://192.168.50.80:3000` | Grafana |
-| `prometheus.sysya.org` | `http://192.168.50.80:9090` | Prometheus |
+| `openwebui.example.com` | `http://192.168.50.30:42` | Open WebUI |
+| `openclaw.example.com` | `http://192.168.50.85:18789` | OpenClaw Gateway |
+| `llamacpp.example.com` | `https://192.168.50.45:8012` | llama.cpp API |
+| `grafana.example.com` | `http://192.168.50.80:3000` | Grafana |
+| `prometheus.example.com` | `http://192.168.50.80:9090` | Prometheus |
 
 Once the assistant is reachable and paired, continue with the OpenClaw-specific pages:
 

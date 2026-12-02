@@ -2,12 +2,18 @@
 title: "TrueNAS Protection, Verification, And Failure Handling"
 description: "Protect the new NAS tier with snapshots, SMART tests, scrubs, UPS integration, and failure drills so the mirror-plus-spare design behaves the way it was chosen to behave."
 publishedAt: "2024-12-23"
-updatedAt: "2025-01-31"
+updatedAt: "2026-12-02"
 order: 3
-status: published
+status: archived
 ---
 
 # TrueNAS Protection, Verification, And Failure Handling
+
+<Callout type="warning">
+
+This is the TrueNAS setup as I first planned it. The NAS is laid out differently now: one three-way mirror, on disks behind a controller that is passed through whole, and nothing mounted on the Proxmox host. The pool name, the addresses and the datasets on this page are from the old plan. The reasons for the new layout are on [Family Data Gets Three Copies](/pages/homelab-architecture/decisions/family-data).
+
+</Callout>
 
 The point of moving storage into a dedicated NAS VM is not just prettier management. It is getting a storage layer that can explain itself, warn early, and recover in a controlled way.
 

@@ -2,11 +2,18 @@
 title: "Individual Certificates On Proxmox With acme.sh"
 description: "Issue and install one certificate per service with acme.sh when a wildcard certificate no longer feels like the right blast radius for the lab."
 publishedAt: "2025-01-09"
+updatedAt: "2026-12-02"
 order: 6
-status: published
+status: archived
 ---
 
 # Individual Certificates On Proxmox With acme.sh
+
+<Callout type="warning">
+
+This certificate setup sits on top of the Nginx proxy I no longer run. The lab uses one wildcard certificate on one proxy now: [One Certificate, One Front Door](/pages/homelab-architecture/decisions/one-certificate). The steps still work if Nginx and separate certificates are what you want.
+
+</Callout>
 
 This is the maximum-separation certificate path.
 
@@ -27,10 +34,10 @@ The tradeoff is straightforward: more certificate objects, more files, and more 
 ## Architecture
 
 ```text
-openwebui.sysya.org -> /etc/nginx/ssl/individual/openwebui.{crt,key}
-pihole.sysya.org    -> /etc/nginx/ssl/individual/pihole.{crt,key}
-llamacpp.sysya.org  -> /etc/nginx/ssl/individual/llamacpp.{crt,key}
-nextcloud.sysya.org -> /etc/nginx/ssl/individual/nextcloud.{crt,key}
+openwebui.example.com -> /etc/nginx/ssl/individual/openwebui.{crt,key}
+pihole.example.com    -> /etc/nginx/ssl/individual/pihole.{crt,key}
+llamacpp.example.com  -> /etc/nginx/ssl/individual/llamacpp.{crt,key}
+nextcloud.example.com -> /etc/nginx/ssl/individual/nextcloud.{crt,key}
 ```
 
 Nginx then selects the right certificate per hostname through SNI.
@@ -87,17 +94,17 @@ SERVICES=(
 
 # Issue certificate for each service
 for service in "${SERVICES[@]}"; do
-    echo "=== Issuing certificate for $service.sysya.org ==="
+    echo "=== Issuing certificate for $service.example.com ==="
     ~/.acme.sh/acme.sh --issue \
-        -d $service.sysya.org \
+        -d $service.example.com \
         --dns dns_cloudflare \
         --keylength ec-256  # ECDSA: smaller & faster than RSA
 
     # Check if successful
     if [ $? -eq 0 ]; then
-        echo "✓ Certificate issued for $service.sysya.org"
+        echo "✓ Certificate issued for $service.example.com"
     else
-        echo "✗ Failed to issue certificate for $service.sysya.org"
+        echo "✗ Failed to issue certificate for $service.example.com"
     fi
 done
 
@@ -113,10 +120,10 @@ chmod +x /root/issue-individual-certs.sh
 /root/issue-individual-certs.sh
 
 # Output:
-# === Issuing certificate for openwebui.sysya.org ===
-# [Sun Jan 12 10:30:45 UTC 2025] Issuing certificate for openwebui.sysya.org
+# === Issuing certificate for openwebui.example.com ===
+# [Sun Jan 12 10:30:45 UTC 2025] Issuing certificate for openwebui.example.com
 # [Sun Jan 12 10:30:52 UTC 2025] Certificate successfully issued!
-# ✓ Certificate issued for openwebui.sysya.org
+# ✓ Certificate issued for openwebui.example.com
 # ... (repeats for each service)
 ```
 
@@ -148,10 +155,10 @@ mkdir -p /etc/nginx/ssl/individual
 
 # Install each certificate
 for service in "${SERVICES[@]}"; do
-    echo "=== Installing certificate for $service.sysya.org ==="
+    echo "=== Installing certificate for $service.example.com ==="
 
     ~/.acme.sh/acme.sh --install-cert \
-        -d $service.sysya.org \
+        -d $service.example.com \
         --key-file /etc/nginx/ssl/individual/$service.key \
         --fullchain-file /etc/nginx/ssl/individual/$service.crt \
         --reloadcmd "systemctl reload nginx"
@@ -206,7 +213,7 @@ server {
 
 server {
     listen 443 ssl http2;
-    server_name openwebui.sysya.org;
+    server_name openwebui.example.com;
 
     ssl_certificate /etc/nginx/ssl/individual/openwebui.crt;
     ssl_certificate_key /etc/nginx/ssl/individual/openwebui.key;
@@ -230,7 +237,7 @@ server {
 
 server {
     listen 443 ssl http2;
-    server_name pihole.sysya.org;
+    server_name pihole.example.com;
 
     ssl_certificate /etc/nginx/ssl/individual/pihole.crt;
     ssl_certificate_key /etc/nginx/ssl/individual/pihole.key;
@@ -251,7 +258,7 @@ server {
 
 server {
     listen 443 ssl http2;
-    server_name llamacpp.sysya.org;
+    server_name llamacpp.example.com;
 
     ssl_certificate /etc/nginx/ssl/individual/llamacpp.crt;
     ssl_certificate_key /etc/nginx/ssl/individual/llamacpp.key;

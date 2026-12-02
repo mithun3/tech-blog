@@ -2,6 +2,7 @@
 title: "Package Cache On A Raspberry Pi"
 description: "apt-cacher-ng on a Raspberry Pi behind a Squid allowlist: one door out for every isolated network, and the one apt setting that made it reliable."
 publishedAt: "2026-11-21"
+updatedAt: "2026-12-02"
 order: 1
 status: published
 ---
@@ -12,18 +13,30 @@ The package cache used to be a container. CT 800, one core, one job.
 
 It still has one job. It just moved out of the hypervisor.
 
-The short reason: the lab got a proxy that every isolated network has to use anyway, and that proxy caches packages too. [Three Guests I Removed](/pages/homelab-architecture/decisions/removed-guests) has the rest.
+When I split the lab into separate networks, several of them lost their internet on purpose. They still needed updates, so the lab got a small proxy that all of them go through. Once that proxy existed, keeping a second machine just to cache packages made no sense, so the cache moved in with it. [Three Guests I Removed](/pages/homelab-architecture/decisions/removed-guests) has the rest of that decision.
+
+This page is how the board is put together, and how I check it.
 
 <LabSheet sheet="physical" focus="infra-proxy" caption="The proxy board, plugged straight into the router." />
 
+## The Board
+
+| Item | Value |
+|---|---|
+| Hardware | a spare Raspberry Pi 4B |
+| Network | VLAN 40, where the small boards live |
+| Address | `10.0.40.19` |
+| Squid | port `3128`, the allowlist |
+| apt-cacher-ng | port `3142`, the package cache |
+| Built by | one Ansible role |
+
 ## One Door Out
 
-The board is a spare Raspberry Pi 4B. It sits in the SBC network, VLAN 40, at `10.0.40.19`, and it runs two things:
+Two services run on the board, and the way they are stacked is the whole design.
 
-- **Squid, on port 3128.** The only way out. It allows a short list of domains, by name, on ports 80 and 443. Everything else is denied.
-- **apt-cacher-ng, on port 3142.** The package cache. It fetches through the local Squid, never directly, so one allowlist governs both.
+Squid is the only way out. It allows a short list of domains, by name, on ports 80 and 443, and it denies everything else.
 
-One door, one list.
+apt-cacher-ng is the cache. It does not reach the internet by itself. It fetches through the Squid sitting next to it, so the same list covers the packages too. A mirror that is not on the list cannot be reached through the cache either.
 
 ```mermaid
 ---
@@ -52,17 +65,69 @@ flowchart TB
     S -->|"80 and 443 only"| W
 ```
 
-The hosts that use it: the Proxmox nodes and the rest of VLAN 10 (OOBM), the compute VLAN, the other small boards, and the monitoring board. The storage VLAN gets Squid only.
+The hosts that use it are the Proxmox nodes and the rest of VLAN 10 (OOBM), the compute VLAN, the other small boards, and the monitoring board. The storage VLAN gets Squid only.
 
-A few details that matter more than they look:
+The router backs this up. In the small boards' VLAN, only this board may reach the internet on ports 80 and 443. The others have no web access of their own, so they cannot quietly go around the proxy.
 
-- **By name, not by address.** The allowlist uses Squid's `dstdomain` with the `-n` option. Without `-n`, a request for a bare IP address makes Squid look up that address's name and try the list again. With `-n` there is no lookup, and the request is simply denied.[^squid] A domain on the list cannot be reached by typing its IP address instead.
-- **Squid does its own DNS.** It resolves names with public resolvers, not with my Pi-holes. The Pi-holes install their own updates through this proxy, so leaning on them would be a loop.
-- **A bad config never goes live.** The role checks the Squid config with `squid -k parse` before it replaces the live file.
-- **The proxy patches itself.** It runs `unattended-upgrades` and fetches its own updates directly.
-- **The router agrees.** In the SBC VLAN, only this board may reach the internet on ports 80 and 443. The other boards have no web access of their own.
+## The Squid Config
 
-Adding a domain is a reviewed change, not a quick edit. The allowlist is the only thing between a host and the internet.
+This is the config the role writes, with my domain list and client networks taken out:
+
+```text
+http_port 3128
+
+# Public resolvers, not the Pi-holes
+dns_nameservers <resolver> <resolver>
+
+acl localnet src <one line per client network>
+acl localnet src 127.0.0.1/32
+acl update_domains dstdomain -n <the allowlist>
+
+acl SSL_ports port 443
+acl Safe_ports port 80
+acl Safe_ports port 443
+acl CONNECT method CONNECT
+
+http_access deny !Safe_ports
+http_access deny CONNECT !SSL_ports
+http_access allow localnet update_domains
+http_access deny all
+
+forwarded_for delete
+via off
+```
+
+A few of those lines need explaining.
+
+The `-n` on the allowlist matters. Without it, a request for a bare IP address makes Squid look up that address's name and try the list again. With `-n` there is no lookup, and the request is simply denied.[^squid] So a domain on the list cannot be reached by typing its IP address instead.
+
+`127.0.0.1` is a client because apt-cacher-ng lives on the same board and fetches through Squid.
+
+Squid resolves names with public resolvers, not with my Pi-holes. The Pi-holes are installed and updated through this proxy, so leaning on them here would be a loop: the proxy would need a Pi-hole before it could help build one.
+
+The last two lines keep the client's details out of what Squid sends on to the internet. Without them Squid adds the client's address and its own name to each request.[^squid-hide]
+
+The role never swaps the live file blindly. It runs the new file through Squid's own check first, and a file that does not parse stops the run:
+
+```bash
+squid -k parse -f /path/to/new-squid.conf
+```
+
+## The Cache Config
+
+apt-cacher-ng needs very little. The role installs the Debian package and adds one small file, `/etc/apt-cacher-ng/zz_homelab.conf`:
+
+```text
+Port: 3142
+CacheDir: /var/cache/apt-cacher-ng
+Proxy: http://127.0.0.1:3128
+```
+
+The last line is the one that matters. It sends every fetch through the local Squid.
+
+The file name starts with `zz_` on purpose. apt-cacher-ng reads every `.conf` file in that directory in alphabetical order and merges them,[^acng-conf] and this one has to sort after Debian's own `zz_debconf.conf`, so that my values win.
+
+The board also patches itself. It runs `unattended-upgrades` and fetches its own updates directly. It is the one machine in that network that can.
 
 ## Pointing A Host At It
 
@@ -74,24 +139,54 @@ Acquire::https::Proxy "http://10.0.40.19:3128";
 Acquire::http::Pipeline-Depth "0";
 ```
 
-Two lines, two paths:[^apt-proxy]
+The first two lines send apt down two different paths.[^apt-proxy]
 
-- **http** goes to apt-cacher-ng, and gets cached. The first host to ask for a package pays for the download. The rest get the local copy.
-- **https** goes to Squid, and is passed straight through. An https download is encrypted end to end, so a cache in the middle has nothing it can keep. apt-cacher-ng's own manual says the same about tunnelled TLS.[^acng-https]
+Plain http goes to apt-cacher-ng and gets cached. The first host to ask for a package pays for the download, and the rest get the local copy.
+
+https goes to Squid and is passed straight through. An https download is encrypted end to end, so a cache in the middle has nothing it can keep. apt-cacher-ng's own manual says the same about tunnelled TLS.[^acng-https]
 
 The proxy itself gets no file. Neither do the hosts in VLAN 20 (MGMT), which reach the internet directly: the two Tailscale routers and the reverse proxy.
 
 Proxmox's own downloads, the container templates among them, do not read apt's file. They go through the datacenter `http_proxy` option, which points at Squid. [How I Build A Node Now](/pages/proxmox/setup/building-a-node) covers that side.
 
+## Checking It Works
+
+From my Mac, the three ports first:
+
+```bash
+for p in 22 3128 3142; do nc -vz -w2 10.0.40.19 $p; done
+```
+
+Then from any client, without changing anything on it:
+
+```bash
+# The cache answers
+apt -o Acquire::http::Proxy=http://10.0.40.19:3142 update
+
+# A domain on the allowlist: Squid passes it on
+curl -x http://10.0.40.19:3128 -I https://<an-allowed-domain>
+
+# A domain that is not: Squid answers 403
+curl -x http://10.0.40.19:3128 -I https://example.com
+```
+
+The cache also keeps its own statistics page, at `http://10.0.40.19:3142/acng-report.html`.
+
+When something is refused and I do not know why, Squid's log on the board names it:
+
+```bash
+sudo grep TCP_DENIED /var/log/squid/access.log | tail
+```
+
 ## The Line That Made It Reliable
 
-The third line of that file is there because of the monitoring board.
+The third line of the apt file is there because of the monitoring board.
 
-On 28 October 2026 the Rock 5B would not update. apt stopped with `File has unexpected size`. apt-cacher-ng had answered one request with the body of the file before it.
+On 28 October 2026 the Rock 5B would not update. apt stopped with `File has unexpected size (21602 != 889839)`. apt-cacher-ng had answered one request with the body of the file before it.
 
 apt sends several requests down one connection without waiting for each answer. That is HTTP pipelining. Behind a mirror that redirects, apt-cacher-ng got the answers out of order.
 
-The fix is one setting, now on every host:
+The fix is one setting, and it is now on every host:
 
 ```text
 Acquire::http::Pipeline-Depth "0";
@@ -101,18 +196,19 @@ Zero turns pipelining off.[^pipeline] One request at a time.
 
 ### Mirrors That Redirect
 
-The same day taught me a second thing. Armbian's package address does not serve packages itself. It redirects each request to a mirror, and not always the same mirror.
+The same day taught me a second thing. Armbian's package address does not serve packages itself. It redirects each request to a mirror, and not always the same one. I tested it twice from the proxy, an hour apart, and got two different mirrors.
 
 An allowlist cannot keep up with that. Whichever mirror I allowed, the next request could be sent somewhere else.
 
-So the board now points at one mirror directly, and only that mirror is on the list.
+So the board now points at one mirror directly, and that mirror is on the list.
 
 ## What It Costs Me
 
-- If the board is down, the isolated networks wait for their updates.
-- Every new download source means an allowlist change, and I read the plan before I apply it.
+If the board is down, the isolated networks wait for their updates. Nothing else in the lab can fetch a package for them.
 
-Same job as the container. One less guest on the hypervisor, and one door out instead of many.
+Every new download source also means a change to the allowlist. That list is the only thing between a host and the internet, so I treat it as a change to review, not a quick edit. I run the role in check mode first, read the diff, and only then apply it.
+
+It is the same job the container did. There is one less guest on the hypervisor, and one way out of the lab instead of many.
 
 ## Related Topics
 
@@ -123,7 +219,9 @@ Same job as the container. One less guest on the hypervisor, and one door out in
 - [Monitoring On Its Own Board](/pages/proxmox/monitoring-and-alerts/monitoring-on-its-own-board) - the alerts leave through the same Squid.
 - [Pi-hole In A Homelab](/pages/networking/pihole) - the other small boards in the SBC network.
 
-[^squid]: [Squid configuration directive `acl`](http://www.squid-cache.org/Doc/config/acl/): for `dstdomain`, "a reverse lookup is tried if a IP based URL is used and no match is found"; with `-n`, the ACL "would immediately declare a mismatch without any warnings or lookups".
+[^squid]: [Squid configuration directive `acl`](https://www.squid-cache.org/Doc/config/acl/): for `dstdomain`, "a reverse lookup is tried if a IP based URL is used and no match is found"; with `-n`, the ACL "would immediately declare a mismatch without any warnings or lookups".
+[^squid-hide]: [Squid configuration directive `forwarded_for`](https://www.squid-cache.org/Doc/config/forwarded_for/): "If set to "delete", Squid will delete the entire X-Forwarded-For header." [Squid configuration directive `via`](https://www.squid-cache.org/Doc/config/via/): "If set (default), Squid will include a Via header in requests and replies".
+[^acng-conf]: [Apt-Cacher NG manual, "Configuration file types"](https://www.unix-ag.uni-kl.de/~bloch/acng/html/config-serv.html): "apt-cacher-ng reads all files matching *.conf in alphabetical order and merges the contents."
 [^apt-proxy]: [`apt-transport-http(1)`, "Proxy Configuration"](https://manpages.debian.org/trixie/apt/apt-transport-http.1.en.html#Proxy_Configuration): proxies for APT are set with `Acquire::http::Proxy`. [`apt-transport-https(1)`](https://manpages.debian.org/trixie/apt/apt-transport-https.1.en.html): the http options are also available under `Acquire::https`.
 [^acng-https]: [Apt-Cacher NG manual, "Access to SSL/TLS remotes (HTTPS)"](https://www.unix-ag.uni-kl.de/~bloch/acng/html/howtos.html#ssluse): with tunnelling, "the proxy has no control of the data flowing through it so the proxy cannot cache the data in any useful way".
 [^pipeline]: [`apt-transport-http(1)`, "Connection Configuration"](https://manpages.debian.org/trixie/apt/apt-transport-http.1.en.html#Connection_Configuration): `Acquire::http::Pipeline-Depth` enables HTTP pipelining, with a default of 10, and setting it to 0 disables it.

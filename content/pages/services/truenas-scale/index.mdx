@@ -2,12 +2,18 @@
 title: "TrueNAS SCALE On Proxmox"
 description: "Run TrueNAS SCALE as a Proxmox VM with PCIe HBA passthrough to guarantee data integrity via a bare-metal RAID-Z1 ZFS array."
 publishedAt: "2024-12-18"
-updatedAt: "2025-01-31"
+updatedAt: "2026-12-02"
 order: 3
-status: published
+status: archived
 ---
 
 # TrueNAS SCALE On Proxmox
+
+<Callout type="warning">
+
+This is the TrueNAS setup as I first planned it. The NAS is laid out differently now: one three-way mirror, on disks behind a controller that is passed through whole, and nothing mounted on the Proxmox host. The pool name, the addresses and the datasets on this page are from the old plan. The reasons for the new layout are on [Family Data Gets Three Copies](/pages/homelab-architecture/decisions/family-data).
+
+</Callout>
 
 This cluster is for the point where a host-side `naspool` stops feeling like a clever shortcut and starts feeling like two jobs mixed together.
 
