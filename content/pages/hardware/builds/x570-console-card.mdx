@@ -1,0 +1,120 @@
+---
+title: "A Screen For A Machine With No GPU"
+description: "When both RTX 3090s left the X570, it could no longer show a picture. A cheap graphics card did not fix that. A server's management controller on a PCIe card did."
+publishedAt: "2026-12-02"
+order: 5
+status: published
+---
+
+# A Screen For A Machine With No GPU
+
+Moving two graphics cards from one machine to another did not look like a job with side effects.
+
+The cards went to the [EPYC build](/pages/hardware/builds/epyc-7f72-rtx3090), and that half went fine. The side effect was on the machine they left. The [X570 rig](/pages/hardware/builds/x570-5950x-rtx3090) could no longer show me anything. No BIOS screen, no installer, no login prompt.
+
+This page is how it got a screen back. The first try was the cheap one, and it went nowhere. The second one worked.
+
+<LabSheet sheet="physical" focus="pve-ryzen oobm-switch" caption="Node 2 and the out-of-band switch its console card plugs into." />
+
+## Why There Was No Picture
+
+Three things about this machine added up.
+
+The Ryzen 9 5950X has no graphics of its own. AMD's spec line for it reads "Discrete Graphics Card Required".[^amd]
+
+The board does have an HDMI port on the back. It only works with a Ryzen that has graphics built in, so with this CPU it does nothing.[^msi]
+
+And a desktop board has no BMC, the small management computer that gives a server board its remote console. The EPYC board has one. The X570 Tomahawk does not.
+
+So the only way this machine could draw a picture was through the 3090s, and both of them had just left.
+
+A KVM box like my JetKVM could not help either. It shows whatever the host's video output sends, and this host had no video output to send.
+
+On a normal day a Proxmox host does not need a screen. It needs one on the bad days: a BIOS setting, a boot that hangs, a network change that cuts off SSH. And I was about to reinstall this one, which needs the installer's screen from the first minute.
+
+## The Cheap Card
+
+The obvious fix was the cheap one. The board has two PCIe x1 slots,[^msi] and a basic graphics card is all a text console needs.
+
+So I tried a basic PCIe x1 card with a VGA port, built around an ASPEED chip. An AST2400, as far as I remember.
+
+It never worked properly. A picture did come out, but it was badly aliased, and I could not use it.
+
+I never proved why. The card's output was VGA, and I ran it through a VGA-to-HDMI adapter. The adapter may well have been what ruined the picture, and not the card. I did not get to the bottom of it.
+
+That left two things on my list. One was the ASRock Rack PAUL. The other was the last resort, a serial console on the board's JCOM1 header,[^msi] and that one is still only a line in my notes.
+
+## The Card That Worked
+
+The ASRock Rack PAUL is a server's management controller on a low-profile PCIe x1 card.[^paul]
+
+| Item | Value |
+|---|---|
+| Card | ASRock Rack PAUL |
+| Chip | ASPEED AST2500 |
+| Slot | PCIe x1 |
+| Ports | VGA, and a network port for the card alone |
+| Console | H5Viewer, in a browser |
+| Fitted | 30 October 2026 |
+| Address | `10.0.10.11`, in VLAN 10 (OOBM) |
+
+It does two jobs at once, and I needed both.
+
+To the X570 it is a graphics card. The chip has a VGA controller built in, so the machine has something to draw on again.
+
+To me it is a small computer of its own, with its own network port. It takes that picture and serves it on a web page, as a remote console called H5Viewer.[^paul] I open the page on my Mac and the machine's screen is in a browser tab.
+
+The picture never goes through a VGA cable or an adapter on its way to me. The PAUL has a VGA port too, but the console I use is the one in the browser.
+
+There is a small irony in the chip. The AST2500 is the same management chip the EPYC board carries on its own PCB.[^h12] The server board took the X570's graphics cards, and the X570 ended up with the server board's console.
+
+## Getting It On The Network
+
+The card's network port goes to the small switch that carries VLAN 10, my out-of-band network. The other node's BMC and the JetKVM sit on the same switch.
+
+One thing got in the way. A new card asks for an address by DHCP, and VLAN 10 has no DHCP server, on purpose. Nothing was ever going to answer it.
+
+The way round it was a temporary DHCP server on that VLAN, kept only long enough to see which address the card took, log in to its web page and give it a fixed one. That temporary server is for this one step and nothing else.
+
+Then I restarted the machine, looked at the router's lease list, and the card was gone.
+
+It was not gone. A lease list shows the addresses a DHCP server has handed out, and this card no longer asked for one. It was answering on its fixed address the whole time. I was looking for it in the one place it could not be.
+
+Two checks from my Mac tell me it is there:
+
+```bash
+ping -c 2 10.0.10.11
+curl -sk -o /dev/null -w '%{http_code}\n' https://10.0.10.11/
+```
+
+The second one prints `200` when the card's web page is up. The `-k` is there because a BMC's built-in certificate is not one my Mac trusts.
+
+## Its First Job
+
+The card went in on 30 October 2026, and it earned its slot the same day.
+
+I reinstalled Proxmox on this machine that day, and the installer's screen was a browser tab on my Mac.
+
+The installer then picked the wrong network card for the bridge, the 25G card I was not using yet. That is exactly the kind of mistake that locks you out of a machine with no screen, because SSH cannot reach a host whose network is wrong. With the card in, I fixed the bridge on the console and carried on.
+
+[How I Build A Node Now](/pages/proxmox/setup/building-a-node) has the rest of that install.
+
+## What It Costs Me
+
+It takes one of the board's x1 slots, one port on the out-of-band switch, and one more address to keep track of.
+
+It also comes with no promise. The manual asks for a motherboard that supports the card,[^paul] and it does not say which boards those are. Mine is an MSI desktop board, and the screen works on it. I would not promise the same for every board.
+
+I set out to buy the cheapest picture I could get. What stayed in the machine is the console a server board has, on a desktop board.
+
+## Related Pages
+
+- [X570 · Ryzen 9 5950X · Dual RTX 3090](/pages/hardware/builds/x570-5950x-rtx3090) - the machine, as I built it and as it is now.
+- [Supermicro H12SSL-i · EPYC 7F72 · Dual RTX 3090](/pages/hardware/builds/epyc-7f72-rtx3090) - where the two cards went, and the board with the same chip on it.
+- [How I Build A Node Now](/pages/proxmox/setup/building-a-node) - the install that ran on this console.
+- [JetKVM](/pages/hardware/jetkvm) - the other kind of remote console, for a host that has a video output to capture.
+
+[^amd]: [AMD Ryzen 9 5950X](https://www.amd.com/en/products/processors/desktops/ryzen/5000-series/amd-ryzen-9-5950x.html): under Graphics Capabilities, the Graphics Model field reads "Discrete Graphics Card Required".
+[^msi]: [MSI MAG X570 TOMAHAWK WIFI user manual](https://download.msi.com/archive/mnu_exe/mb/E7C84v1.1.pdf): the onboard HDMI port is supported only with Ryzen processors that have Radeon graphics; the expansion slots include two PCIe 3.0 x1 slots; JCOM1 is a serial port connector for an optional bracket.
+[^paul]: [ASRock Rack PAUL user manual](https://download.asrock.com/Manual/PAUL.pdf): the controller is an ASPEED AST2500, a "Base Board Management Controller (IPMI2.0 with iKVM support)" with VGA; the card is a low-profile PCIe add-in card with a PCI Express 2.0 x1 interface, one RJ45 port for dedicated IPMI LAN and one DB-15 VGA port; the remote KVM is started with "Launch H5Viewer" in the web interface; the system requirements list a "Motherboard that supports PAUL Card".
+[^h12]: [Supermicro H12SSL-i/C/CT/NT user's manual, MNL-2314](https://www.supermicro.com/manuals/motherboard/EPYC7000/MNL-2314.pdf): the board has an ASPEED AST2500 BMC with a dedicated IPMI LAN port.
