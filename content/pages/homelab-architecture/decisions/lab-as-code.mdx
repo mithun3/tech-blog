@@ -50,7 +50,7 @@ It looked like infrastructure as code. It was a folder.
 - **No ignored errors.** A task that fails stops the run. The few steps that may fail are probes, and each is followed by an explicit check.
 - **The firewall is one ordered list.** It is applied in place, so there is never a moment without rules, and each chain ends in a logged drop.
 - **New guests only.** Ansible creates a guest and never changes one that already exists. A read-only check compares what the files declare with what is running.
-- **Everything is typed once.** The address tables in my own notes, the inventory view in NetBox and the [drawing set](/pages/homelab-architecture/drawing-set) are generated from the same files. NetBox is filled from the repository and never read back, so losing it loses nothing.
+- **Everything is typed once.** The address tables in my own notes, the inventory view in NetBox and the [lab drawings](/pages/homelab-architecture/ports-tags-and-traffic) are generated from the same files. NetBox is filled from the repository and never read back, so losing it loses nothing.
 - **Rolling back is git.** There is no undo button. I check out the last good commit and apply it.
 
 ## What I Turned Down
@@ -75,7 +75,7 @@ NetBox becomes the source of truth when one of these is true: three or more netw
 
 - [Why The Lab Is Built This Way](/pages/homelab-architecture/decisions) - the other decisions.
 - [An Assistant That Plans But Does Not Apply](/pages/homelab-architecture/decisions/ai-guardrails) - the rules an AI assistant works under in the same repository.
-- [Homelab Drawing Set](/pages/homelab-architecture/drawing-set) - the sheets generated from these files.
+- [Ports, Tags & Traffic](/pages/homelab-architecture/ports-tags-and-traffic) - the sheets generated from these files.
 - [Infrastructure as Code: Network Primer](/pages/networking/homelab-network/iac-ansible-network-primer) - the first Ansible setup.
 
 [^1]: [Ansible, `community.routeros.api_modify`](https://docs.ansible.com/ansible/latest/collections/community/routeros/api_modify_module.html): modifies the data at a RouterOS path through the API, supports check mode and diff mode, and has `handle_absent_entries` and `ensure_order` for removing unlisted entries and keeping the order.

@@ -177,6 +177,8 @@ const nextConfig: NextConfig = {
       { source: '/pages/virtualization/operations/troubleshooting', destination: '/pages/proxmox/operations/troubleshooting', permanent: true },
       { source: '/pages/virtualization/operations/vagrant', destination: '/pages/virtualization/virtual-machines/vagrant', permanent: true },
       { source: '/pages/virtualization/operations/vm-lifecycle', destination: '/pages/proxmox/operations/vm-lifecycle', permanent: true },
+      // 2026-12-15: the drawing set renamed.
+      { source: '/pages/homelab-architecture/drawing-set', destination: '/pages/homelab-architecture/ports-tags-and-traffic', permanent: true },
     ]
   },
 }
